@@ -14,7 +14,7 @@ import type {
   TemplateInputField,
 } from '@clickfy/types';
 
-import { aspectRatiosFor, getCapabilities } from './capabilities';
+import { aspectRatiosFor, getCapabilities, MODEL_CAPABILITIES } from './capabilities';
 import { compile } from './compile';
 import type {
   CompileContext,
@@ -759,6 +759,26 @@ describe('compile() — Seedance priced resolution tiers', () => {
       'dreamina-seedance-2-5-flash-261115',
     ]) {
       expect(getCapabilities(key).modes?.default).toBe('720p');
+    }
+  });
+
+  it('gives the whole Seedance video line a 22,000-character prompt, and keeps every model under the API envelope', () => {
+    for (const key of [
+      'dreamina-seedance-2-0-260128',
+      'dreamina-seedance-2-0-fast-260128',
+      'dreamina-seedance-2-0-mini-260615',
+      'dreamina-seedance-2-5-260628',
+      'dreamina-seedance-2-5-flash-261115',
+    ]) {
+      expect(getCapabilities(key).maxPromptChars).toBe(22_000);
+    }
+    // Seedream (images) shares the provider tag but not the cap.
+    expect(getCapabilities('seedream-4-0-250828').maxPromptChars).toBe(2500);
+    // `CREATE_PROMPT_ENVELOPE_CHARS` in apps/api is 30,000; a model above
+    // it would have its long prompts refused by the schema, not by its
+    // own limit. Raise both together.
+    for (const cap of Object.values(MODEL_CAPABILITIES)) {
+      expect(cap.maxPromptChars ?? 0, cap.modelKey).toBeLessThanOrEqual(30_000);
     }
   });
 

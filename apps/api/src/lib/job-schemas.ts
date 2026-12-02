@@ -157,6 +157,16 @@ export const createAudioOptionsSchema = z
   })
   .strict();
 
+/**
+ * The outer bound on a create prompt, in characters. NOT the limit a user
+ * meets: each model's own `maxPromptChars` is enforced in validation with
+ * a message that names it (Seedance 22,000, most others 2,500–5,000).
+ * This only has to sit above the largest of those, so an over-long
+ * prompt gets that friendly per-model error rather than a schema failure,
+ * while still refusing a body nobody could have typed.
+ */
+export const CREATE_PROMPT_ENVELOPE_CHARS = 30_000;
+
 export const createUserJobSchema = z.object({
   // Optional because tool jobs resolve their model server-side; plain
   // create submissions must still send one (enforced in the handler).
@@ -166,7 +176,7 @@ export const createUserJobSchema = z.object({
   inputAudioSeconds: z.number().positive().max(600).optional(),
   // May be empty for Camera Angle (the whole prompt is engineered);
   // required otherwise — enforced semantically in validation.
-  prompt: z.string().max(10_000),
+  prompt: z.string().max(CREATE_PROMPT_ENVELOPE_CHARS),
   tool: createToolSchema.optional(),
   aspectRatio: z.string().max(16).optional(),
   // Video length in seconds. Bounded generously; the real per-model

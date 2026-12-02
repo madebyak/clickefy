@@ -433,11 +433,8 @@ export interface ModelCapabilities {
    * type a raw prompt (the mobile create screen). Values reflect provider
    * limits: Kling caps the API at 2 500 chars; Gemini image models are
    * token-based and effectively unbounded for a mobile box, so we set a
-   * comfortable soft cap; Seedance's exact cap is unpublished — 8 000
-   * gives its long-form prompts room (2.5's own 30s examples are
-   * timestamp-segmented, and multi-reference prompts cite @Video1…N per
-   * aspect); an upstream rejection would surface as a failed job, so
-   * revisit if BytePlus ever publishes a hard cap. When omitted, the
+   * comfortable soft cap; Seedance's is `SEEDANCE_MAX_PROMPT_CHARS`
+   * (22 000, probed live — see that constant). When omitted, the
    * client falls back to a conservative default. Templates ignore this
    * (their prompts are admin-authored).
    */
@@ -702,6 +699,25 @@ const SEEDANCE_RESOLUTIONS_25 = ['480p', '720p', '1080p'] as const;
 /** Seedance 2.0 series: [4, 15]. */
 const SEEDANCE_DURATIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
 /** Seedance 2.5: [4, 30]. */
+/**
+ * Prompt cap for the whole Seedance video line.
+ *
+ * BytePlus publishes no hard limit, only advice ("no more than 500
+ * Chinese characters or 1,000 English words" — past that the model "may
+ * ignore details"). Probed live on 2026-12-02: a 22,000-character prompt
+ * rendered on all five models, in English and in Arabic (Arabic is the
+ * heavier case: 39,581 bytes); 30,000 and 60,000 characters rendered on
+ * 2.5 Flash too. Prompt length does not change what a clip costs — the
+ * bill is output tokens only.
+ *
+ * So 22,000 is a product choice, not the provider's ceiling: customers
+ * were writing to the old 8,000 cap (7% of jobs within 500 characters
+ * of it) and storyboarded 30-second prompts with per-reference notes
+ * need the room. If this is raised again, raise the request envelope in
+ * `apps/api/src/lib/job-schemas.ts` with it.
+ */
+export const SEEDANCE_MAX_PROMPT_CHARS = 22_000;
+
 const SEEDANCE_25_DURATIONS = [
   4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
   21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
@@ -1321,7 +1337,7 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
       default: '720p',
       labels: { '4k': '4K' },
     },
-    maxPromptChars: 8000,
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
     notes:
       'BytePlus Seedance 2.0 Standard — the only model in the line above 720p (480p/720p/1080p/4k). T2V, I2V, first/last frame, up to 9 references, native audio with lip-sync. 4–15s. Reference images and start/end frames cannot be combined.',
   },
@@ -1355,7 +1371,7 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
       values: ['480p', '720p'],
       default: '720p',
     },
-    maxPromptChars: 8000,
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
     notes:
       'Fast tier of Seedance 2.0 — ~20% cheaper, slightly lower fidelity. 480p/720p only, unlike Standard. Otherwise the same parameter surface.',
   },
@@ -1403,7 +1419,7 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
       values: SEEDANCE_RESOLUTIONS_25,
       default: '720p',
     },
-    maxPromptChars: 8000,
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
     notes:
       'BytePlus Seedance 2.5. Up to 30s and 30 reference images, plus reference video (<=10, <=30s total) and reference audio (<=10 clips, <=30s total). 480p/720p/1080p (1080p is 10-bit H.265). Also supports edit and extend task types via omni_reference_task_type. Billed per second of output.',
   },
@@ -1455,7 +1471,7 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
       values: SEEDANCE_RESOLUTIONS_SD,
       default: '720p',
     },
-    maxPromptChars: 8000,
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
     notes:
       'BytePlus Seedance 2.5 Flash. The fast, cheaper tier of 2.5: up to 30s, 480p/720p, up to 10 reference images plus reference video (<=5, <=30s total) and reference audio (<=5 clips, <=30s total). No 1080p, no Draft mode. Billed per second of output.',
   },
@@ -1488,7 +1504,7 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
       values: ['480p', '720p'],
       default: '720p',
     },
-    maxPromptChars: 8000,
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
     notes:
       'Cheapest tier of the Seedance 2.0 line. 480p/720p, 4-15s, up to 9 references. Same parameter surface as Fast.',
   },

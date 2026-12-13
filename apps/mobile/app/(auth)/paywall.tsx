@@ -548,7 +548,10 @@ function PlanCard({
         style={{
           padding: 16,
           borderRadius: 18,
-          backgroundColor: selected ? accent.soft : colors.surface,
+          // A wash of the accent over the theme's own surface — NOT the
+          // pale `accent.soft`, which stays pale in dark mode and left the
+          // theme's light-grey caption unreadable on it (seen on build 11).
+          backgroundColor: selected ? `${accent.solid}1F` : colors.surface,
           borderWidth: selected ? 2 : 1,
           borderColor: selected ? accent.solid : colors.border,
           flexDirection: 'row',
@@ -577,7 +580,7 @@ function PlanCard({
 
         <Stack gap="xs" style={{ flex: 1 }}>
           <HStack align="center" gap="sm">
-            <Text variant="bodySemi" color={selected ? accent.deep : 'ink'}>
+            <Text variant="bodySemi" color="ink">
               {plan.displayName}
             </Text>
             {isCurrent ? (
@@ -611,7 +614,7 @@ function PlanCard({
         <HStack align="baseline" gap="xs">
           <Text
             variant="mono"
-            color={selected ? accent.deep : 'ink'}
+            color="ink"
             weight="700"
             style={{ fontSize: 18 }}
           >

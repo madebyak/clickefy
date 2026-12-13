@@ -44,7 +44,7 @@
           }
         ]
       },
-      "buildNumber": "10"
+      "buildNumber": "11"
     },
     "android": {
       "package": "ai.clickefy.app",

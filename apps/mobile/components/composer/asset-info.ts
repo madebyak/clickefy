@@ -8,6 +8,11 @@ import type { ComposerMode } from './sheets';
 
 export interface AssetInfo {
   id: string;
+  /**
+   * The generation that produced it — what a report points at. Absent
+   * only for an asset whose job record is gone.
+   */
+  jobId?: string;
   kind: ComposerMode;
   ratio: string;
   /** The ORIGINAL file: what the viewer opens and Save to Photos writes. */

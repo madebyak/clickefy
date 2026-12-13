@@ -773,6 +773,7 @@ export default function ComposerScreen() {
     const out = a.outputs?.[0];
     return {
       id: a.jobId,
+      jobId: a.jobId,
       kind: a.kind,
       ratio: a.aspectRatio,
       uri: out?.url ?? '',
@@ -807,6 +808,7 @@ export default function ComposerScreen() {
     if (!asset) return null;
     return {
       id: asset.id,
+      jobId: asset.jobId ?? undefined,
       // Mobile has no audio surface yet; an audio asset filed from the web shows as a still.
       kind: asset.kind === 'video' ? 'video' : 'image',
       ratio: ratioFrom(asset.width, asset.height, asset.kind),
@@ -1384,6 +1386,7 @@ export default function ComposerScreen() {
           attach: t('composer.actionAttach'),
           reuse: t('composer.actionReuse'),
           turnVideo: t('composer.actionTurnVideo'),
+          report: t('composer.actionReport'),
           prompt: t('prompt.label'),
           copyPrompt: t('composer.copyPrompt'),
           copied: t('composer.copied'),
@@ -1400,6 +1403,14 @@ export default function ComposerScreen() {
         onAttach={attachAsReference}
         onReuse={reuseAsset}
         onTurnVideo={turnIntoVideo}
+        onReport={(a) =>
+          router.push({
+            pathname: '/report',
+            // The job, not one output of it — the review queue looks at
+            // the whole generation, as the result screen's flag does.
+            params: { targetType: 'job_output', targetId: a.jobId ?? a.id },
+          })
+        }
         onMakeFinal={makeFinal}
         onClose={() => setDetailsAsset(null)}
       />

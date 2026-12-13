@@ -45,6 +45,7 @@ export interface AssetDetailsLabels {
   attach: string;
   reuse: string;
   turnVideo: string;
+  report: string;
   prompt: string;
   copyPrompt: string;
   copied: string;
@@ -65,6 +66,7 @@ export function AssetDetailsDrawer({
   onAttach,
   onReuse,
   onTurnVideo,
+  onReport,
   onMakeFinal,
   onClose,
 }: {
@@ -73,6 +75,12 @@ export function AssetDetailsDrawer({
   onAttach: (a: AssetInfo) => void;
   onReuse: (a: AssetInfo) => void;
   onTurnVideo: (a: AssetInfo) => void;
+  /**
+   * Report this result. Every place a generated image or video can be
+   * opened offers it — both stores expect AI output to be reportable
+   * from where it is seen, not only from one screen.
+   */
+  onReport: (a: AssetInfo) => void;
   /** Absent hides the draft row. */
   onMakeFinal?: (a: AssetInfo) => void;
   onClose: () => void;
@@ -233,6 +241,7 @@ export function AssetDetailsDrawer({
                   onPress={act(onTurnVideo)}
                 />
               ) : null}
+              <ActionRow icon="flag" label={labels.report} onPress={act(onReport)} />
             </Stack>
 
             {/* ── Prompt (template prompts are withheld server-side → hidden) ── */}

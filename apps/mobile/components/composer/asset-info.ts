@@ -6,6 +6,13 @@
 
 import type { ComposerMode } from './sheets';
 
+/**
+ * What a result IS, as opposed to what the composer can make. The app
+ * composes images and videos; an account also holds the audio it made
+ * on the web, and that has to show and play here too.
+ */
+export type AssetKind = ComposerMode | 'audio';
+
 export interface AssetInfo {
   id: string;
   /**
@@ -13,7 +20,7 @@ export interface AssetInfo {
    * only for an asset whose job record is gone.
    */
   jobId?: string;
-  kind: ComposerMode;
+  kind: AssetKind;
   ratio: string;
   /** The ORIGINAL file: what the viewer opens and Save to Photos writes. */
   uri: string | number;
@@ -27,7 +34,7 @@ export interface AssetInfo {
   when: string;
   /** Quality tier label ("4K"), when the model has tiers. */
   quality?: string;
-  /** Clip length in seconds — video only. */
+  /** Clip length in seconds — video and audio. */
   durationSeconds?: number;
   /** A Draft-mode preview (Seedance 2.5) and what making its final takes. */
   draft?: AssetDraft;

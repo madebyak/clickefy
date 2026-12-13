@@ -39,12 +39,15 @@ import { VideoPreview } from '@/components/home/VideoPreview';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { Icon } from '@/components/ui/Icon';
 import { outputThumbnailUrl } from '@/lib/image-url';
-import { MODE_TINT } from './mode-colors';
-import type { ComposerMode } from './sheets';
+import { AudioTile } from '@/components/shared/AudioPlayer';
+import type { AssetKind } from './asset-info';
+import { ASSET_TINT, MODE_TINT } from './mode-colors';
 
 export interface MasonryCell {
   id: string;
-  kind: ComposerMode;
+  kind: AssetKind;
+  /** Clip length in seconds, shown on an audio tile. */
+  durationSeconds?: number;
   /** "3:4" etc — the cell's shape. */
   ratio: string;
   /** Still/poster source; absent while pending (and for posterless video). */
@@ -325,7 +328,10 @@ function Cell({
           </Pressable>
         ) : (
           <>
-            {cell.kind === 'video' && cell.videoUrl ? (
+            {cell.kind === 'audio' ? (
+              // No picture to show: the tile says what it is and how long.
+              <AudioTile durationSeconds={cell.durationSeconds} />
+            ) : cell.kind === 'video' && cell.videoUrl ? (
               // Autoplaying muted loop, poster underneath, capped by the
               // global decoder-slot limiter — the home feed's exact rig.
               <VideoPreview
@@ -406,7 +412,7 @@ function Cell({
 
 function PendingSkeleton({ cell, labels }: { cell: MasonryCell; labels: MasonryLabels }) {
   const { colors } = useTheme();
-  const tint = MODE_TINT[cell.kind];
+  const tint = ASSET_TINT[cell.kind];
 
   // The web tile pulses the whole card; same rhythm here.
   const pulse = useSharedValue(0.55);

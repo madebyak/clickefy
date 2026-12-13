@@ -497,7 +497,9 @@ function SearchField({
 /** Row thumb: an image cover resized for the slot; a video cover's poster frame. */
 function coverStill(cover: StudioProject['cover'], width: number): string | undefined {
   if (!cover) return undefined;
-  const still = cover.kind === 'video' ? cover.posterUrl : cover.url;
+  // An audio cover has no picture — the row falls back to its placeholder.
+  const still =
+    cover.kind === 'video' ? cover.posterUrl : cover.kind === 'audio' ? null : cover.url;
   return still ? outputThumbnailUrl(still, { width }) : undefined;
 }
 

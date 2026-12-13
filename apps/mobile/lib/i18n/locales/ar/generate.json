@@ -48,5 +48,8 @@
   "openInCreate": "فتح في الإنشاء",
   "turnIntoVideo": "تحويل إلى فيديو",
   "openInCreateFailedTitle": "تعذّر الفتح في الإنشاء",
-  "openInCreateFailedMessage": "تحقّق من اتصالك وحاول مرة أخرى."
+  "openInCreateFailedMessage": "تحقّق من اتصالك وحاول مرة أخرى.",
+  "audioPlay": "تشغيل",
+  "audioPause": "إيقاف مؤقت",
+  "downloadAudio": "حفظ الملف الصوتي"
 }

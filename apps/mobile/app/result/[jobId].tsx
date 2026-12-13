@@ -39,6 +39,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/shared/ScreenHeader';
 import { useToast } from '@/components/shared/Toast';
 import { Icon } from '@/components/ui/Icon';
+import { AudioPlayer } from '@/components/shared/AudioPlayer';
 import { downloadOutput, downloadOutputs, type DownloadNotify } from '@/lib/download';
 import { getGenerationOutputs, setGenerationOutputs } from '@/lib/generation-cache';
 import { TEMPLATE_QUERY } from '@/lib/query-config';
@@ -549,7 +550,7 @@ function HeroSlot({
         >
           <Icon name="download" size={16} color={colors.chipInk} />
           <Text color={colors.chipInk} weight="700" style={{ fontSize: 14 }}>
-            {t('download')}
+            {output.kind === 'audio' ? t('downloadAudio') : t('download')}
           </Text>
         </Pressable>
       </View>
@@ -636,6 +637,8 @@ function resolveAspectRatio(output: JobOutput): number {
   if (output.width && output.height && output.height > 0) {
     return output.width / output.height;
   }
+  // Audio has no picture; a square stage holds its player.
+  if (output.kind === 'audio') return 1;
   return output.kind === 'video' ? 9 / 16 : 4 / 5;
 }
 
@@ -651,6 +654,9 @@ function OutputRenderer({
   if (output.kind === 'video') {
     return <ResultVideo url={output.url} contentFit={contentFit} />;
   }
+  if (output.kind === 'audio') {
+    return <ResultAudio output={output} />;
+  }
   return (
     <Image
       source={output.url}
@@ -658,6 +664,20 @@ function OutputRenderer({
       style={{ width: '100%', height: '100%' }}
       transition={220}
     />
+  );
+}
+
+function ResultAudio({ output }: { output: JobOutput }) {
+  const { t } = useTranslation('generate');
+  return (
+    <View style={{ width: '100%', height: '100%', backgroundColor: '#15121F' }}>
+      <AudioPlayer
+        url={output.url}
+        durationSeconds={output.durationSec}
+        playLabel={t('audioPlay')}
+        pauseLabel={t('audioPause')}
+      />
+    </View>
   );
 }
 

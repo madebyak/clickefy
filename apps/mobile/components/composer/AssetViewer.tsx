@@ -22,6 +22,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AudioPlayer } from '@/components/shared/AudioPlayer';
 import { Icon } from '@/components/ui/Icon';
 import { canMakeFinal, type AssetDraft, type AssetInfo } from './asset-info';
 
@@ -30,6 +31,8 @@ export function AssetViewer({
   closeLabel,
   detailsLabel,
   downloadLabel,
+  playLabel,
+  pauseLabel,
   makeFinalLabel,
   finalizing = false,
   onDetails,
@@ -41,6 +44,9 @@ export function AssetViewer({
   closeLabel: string;
   detailsLabel: string;
   downloadLabel: string;
+  /** Audio transport. */
+  playLabel: string;
+  pauseLabel: string;
   /** "Make final · 1080p · 43 cr" for this draft. */
   makeFinalLabel: (draft: AssetDraft) => string;
   /** A final request for this asset is in flight. */
@@ -79,7 +85,16 @@ export function AssetViewer({
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
       <Animated.View style={[styles.stage, fade]}>
-        {current.kind === 'video' && typeof current.uri === 'string' ? (
+        {current.kind === 'audio' && typeof current.uri === 'string' ? (
+          <AudioPlayer
+            key={current.id}
+            url={current.uri}
+            durationSeconds={current.durationSeconds}
+            playLabel={playLabel}
+            pauseLabel={pauseLabel}
+            autoPlay
+          />
+        ) : current.kind === 'video' && typeof current.uri === 'string' ? (
           // Real clip: autoplays WITH sound (a deliberate, user-initiated
           // open), loops, and carries the platform's standard transport —
           // play/pause, scrubbing, volume. Byte-range support on

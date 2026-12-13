@@ -812,8 +812,8 @@ export default function ComposerScreen() {
     return {
       id: asset.id,
       jobId: asset.jobId ?? undefined,
-      // Mobile has no audio surface yet; an audio asset filed from the web shows as a still.
-      kind: asset.kind === 'video' ? 'video' : 'image',
+      // Audio made on the web is a result like any other: it plays here.
+      kind: asset.kind,
       ratio: ratioFrom(asset.width, asset.height, asset.kind),
       uri: asset.url, // the original — the viewer plays it, the download saves it
       posterUri: asset.posterUrl ?? undefined,
@@ -908,6 +908,8 @@ export default function ComposerScreen() {
 
   const reuseAsset = (a: AssetInfo) => {
     setViewerAsset(null);
+    // The composer has no audio mode; the drawer hides Re-use for audio.
+    if (a.kind === 'audio') return;
     if (a.kind !== mode) switchMode(a.kind);
     setPrompt(a.prompt);
   };
@@ -1062,9 +1064,16 @@ export default function ComposerScreen() {
     if (!openProjectId) return sessionCells;
     const settled = (assetsQuery.data?.items ?? []).map<MasonryCell>((asset) => ({
       id: asset.id,
-      kind: asset.kind === 'video' ? 'video' : 'image',
+      kind: asset.kind,
       ratio: ratioFrom(asset.width, asset.height, asset.kind),
-      uri: asset.kind === 'video' ? (asset.posterUrl ?? undefined) : asset.url,
+      // Audio has no still; its tile draws itself.
+      uri:
+        asset.kind === 'video'
+          ? (asset.posterUrl ?? undefined)
+          : asset.kind === 'audio'
+            ? undefined
+            : asset.url,
+      durationSeconds: asset.durationSec ?? undefined,
       thumbhash: asset.thumbhash ?? undefined,
       // The grid loops the light preview rendition; the original stays
       // for the viewer and the download (`cellInfo` reads `asset.url`).
@@ -1366,7 +1375,11 @@ export default function ComposerScreen() {
         asset={viewerAsset}
         closeLabel={t('composer.close')}
         detailsLabel={t('composer.assetMenu')}
-        downloadLabel={t('composer.download')}
+        downloadLabel={
+          viewerAsset?.kind === 'audio' ? t('composer.downloadAudio') : t('composer.download')
+        }
+        playLabel={t('composer.play')}
+        pauseLabel={t('composer.pause')}
         makeFinalLabel={(d: AssetDraft) =>
           t('composer.makeFinal', { tier: d.finalTier, count: d.finalCostCredits })
         }
@@ -1397,6 +1410,7 @@ export default function ComposerScreen() {
           type: t('composer.fieldType'),
           typeImage: t('composer.image'),
           typeVideo: t('composer.video'),
+          typeAudio: t('composer.audio'),
           ratio: t('aspect.label'),
           quality: t('quality.label'),
           duration: t('duration.label'),

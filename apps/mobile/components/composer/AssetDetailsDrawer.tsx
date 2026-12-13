@@ -33,7 +33,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { outputThumbnailUrl } from '@/lib/image-url';
-import { MODE_TINT } from './mode-colors';
+import { AudioTile } from '@/components/shared/AudioPlayer';
+import { ASSET_TINT, MODE_TINT } from './mode-colors';
 import { canMakeFinal, type AssetDraft, type AssetInfo } from './asset-info';
 
 export interface AssetDetailsLabels {
@@ -53,6 +54,7 @@ export interface AssetDetailsLabels {
   type: string;
   typeImage: string;
   typeVideo: string;
+  typeAudio: string;
   ratio: string;
   quality: string;
   duration: string;
@@ -170,6 +172,9 @@ export function AssetDetailsDrawer({
                 backgroundColor: colors.surface,
               }}
             >
+              {current.kind === 'audio' ? (
+                <AudioTile durationSeconds={current.durationSeconds} />
+              ) : (
               <Image
                 // A video's still is its poster; an image is its own thumb.
                 source={
@@ -185,6 +190,7 @@ export function AssetDetailsDrawer({
                 contentFit="cover"
                 style={{ width: '100%', height: '100%' }}
               />
+              )}
               {current.kind === 'video' ? (
                 <View
                   style={{
@@ -231,8 +237,14 @@ export function AssetDetailsDrawer({
                   </HStack>
                 )
               ) : null}
-              <ActionRow icon="imageStack" label={labels.attach} onPress={act(onAttach)} />
-              <ActionRow icon="refresh" label={labels.reuse} onPress={act(onReuse)} />
+              {/* The composer makes images and videos: an audio result
+                  cannot be attached to one or re-run as one. */}
+              {current.kind !== 'audio' ? (
+                <>
+                  <ActionRow icon="imageStack" label={labels.attach} onPress={act(onAttach)} />
+                  <ActionRow icon="refresh" label={labels.reuse} onPress={act(onReuse)} />
+                </>
+              ) : null}
               {current.kind === 'image' ? (
                 <ActionRow
                   icon="video"
@@ -261,12 +273,18 @@ export function AssetDetailsDrawer({
               <FieldRow label={labels.model} value={current.modelName} />
               <FieldRow
                 label={labels.type}
-                value={current.kind === 'video' ? labels.typeVideo : labels.typeImage}
-                dotColor={MODE_TINT[current.kind].solid}
+                value={
+                  current.kind === 'video'
+                    ? labels.typeVideo
+                    : current.kind === 'audio'
+                      ? labels.typeAudio
+                      : labels.typeImage
+                }
+                dotColor={ASSET_TINT[current.kind].solid}
               />
-              <FieldRow label={labels.ratio} value={current.ratio} />
+              {current.kind !== 'audio' ? <FieldRow label={labels.ratio} value={current.ratio} /> : null}
               {current.quality ? <FieldRow label={labels.quality} value={current.quality} /> : null}
-              {current.kind === 'video' && current.durationSeconds ? (
+              {current.kind !== 'image' && current.durationSeconds ? (
                 <FieldRow label={labels.duration} value={labels.durationSeconds(current.durationSeconds)} />
               ) : null}
               <FieldRow label={labels.created} value={current.when} />

@@ -57,6 +57,7 @@ import {
   MagnifyingGlass,
   Moon,
   PaperPlaneTilt,
+  Pause,
   Pencil,
   Play,
   Plus,
@@ -78,6 +79,7 @@ import {
   User,
   VideoCamera,
   Warning,
+  Waveform,
   X,
   type IconProps,
   type IconWeight,
@@ -132,6 +134,7 @@ export type IconName =
   | 'image'
   | 'imageStack'
   | 'video'
+  | 'audio'
   | 'text'
   | 'set'
   // Actions
@@ -146,6 +149,7 @@ export type IconName =
   | 'send'
   | 'arrowUp'
   | 'play'
+  | 'pause'
   // Status
   | 'info'
   | 'warning'
@@ -217,6 +221,7 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   image: ImageIcon,
   imageStack: Images,
   video: VideoCamera,
+  audio: Waveform,
   text: TextT,
   set: Square,
   camera: Camera,
@@ -230,6 +235,7 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   send: PaperPlaneTilt,
   arrowUp: ArrowUp,
   play: Play,
+  pause: Pause,
   info: Info,
   warning: Warning,
   help: Question,

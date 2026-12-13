@@ -40,5 +40,8 @@
   "openInCreate": "Open in Create",
   "turnIntoVideo": "Turn into video",
   "openInCreateFailedTitle": "Couldn't open in Create",
-  "openInCreateFailedMessage": "Check your connection and try again."
+  "openInCreateFailedMessage": "Check your connection and try again.",
+  "audioPlay": "Play",
+  "audioPause": "Pause",
+  "downloadAudio": "Save audio"
 }

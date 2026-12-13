@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import { deviceTokens, notifications } from '@clickfy/db';
+import { deviceTokens, notifications, users } from '@clickfy/db';
 
 import type { AppEnv } from '../types';
 import { sendExpoPush, tokensToDeactivate, type ExpoPushMessage } from '../lib/expo-push';
@@ -87,6 +87,23 @@ internalPushRoute.post('/user', zValidator('json', UserPushSchema), async (c) =>
     `);
   } catch (err) {
     console.error('notification insert failed:', err);
+  }
+
+  // ── The user's own switch ──────────────────────────────────────────
+  // Profile → Notifications → "Job complete". Until 2026-12 nothing read
+  // it: the switch moved and the pushes kept coming. The inbox entry
+  // above is still written — the switch silences the phone, it does not
+  // hide the result. A missing key means ON (the default).
+  if (notifType === 'job_completed' || notifType === 'job_failed') {
+    const [owner] = await c.var.db
+      .select({ preferences: users.preferences })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    const prefs = owner?.preferences as { notifications?: { jobCompleted?: boolean } } | null;
+    if (prefs?.notifications?.jobCompleted === false) {
+      return c.json({ data: { ok: true, sent: 0, reason: 'muted_by_user' } });
+    }
   }
 
   const rows = await c.var.db

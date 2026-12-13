@@ -274,14 +274,10 @@ export default function ProfileScreen() {
                 value={preferences.notifications.productUpdates}
                 onValueChange={() => onToggleNotification('productUpdates')}
               />
-              <Divider />
-              <NotificationRow
-                icon="wand"
-                label={t('notifications.tips.label')}
-                helper={t('notifications.tips.helper')}
-                value={preferences.notifications.tipsAndTutorials}
-                onValueChange={() => onToggleNotification('tipsAndTutorials')}
-              />
+              {/* "Tips & tutorials" is not offered: nothing sends that kind
+                  of notification, and a switch that changes nothing is
+                  worse than no switch. The preference key stays in the
+                  schema for the day something does. */}
             </Stack>
           </Card>
         ) : null}

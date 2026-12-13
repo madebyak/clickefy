@@ -40,11 +40,7 @@
     },
     "productUpdates": {
       "label": "Product updates",
-      "helper": "New templates, paywall offers, milestones."
-    },
-    "tips": {
-      "label": "Tips & tutorials",
-      "helper": "Get the most out of Clickefy."
+      "helper": "New features, new templates and announcements."
     },
     "diagnostic": {
       "checking": "Checking…",

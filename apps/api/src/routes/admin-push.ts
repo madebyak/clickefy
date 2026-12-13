@@ -30,7 +30,7 @@ import { z } from 'zod';
 
 import { ASSIGNABLE_ENTITLEMENTS } from '@clickfy/types';
 import { zValidator } from '@hono/zod-validator';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { deviceTokens, users } from '@clickfy/db';
 
@@ -53,6 +53,20 @@ const BroadcastSchema = z.object({
   ]),
 });
 
+/**
+ * A broadcast is an announcement, and Profile → Notifications → "Product
+ * updates" is the user's switch for those. App Store guideline 4.5.4
+ * requires that promotional pushes can be turned off from inside the
+ * app — which is only true if the sender honours the switch. Until
+ * 2026-12 it did not. A missing key means ON (the default). The preview
+ * count goes through the same filter, so it shows who will really get it.
+ */
+const wantsBroadcasts = sql`NOT EXISTS (
+  SELECT 1 FROM users pref_u
+  WHERE pref_u.id = ${deviceTokens.userId}
+    AND pref_u.preferences->'notifications'->>'productUpdates' = 'false'
+)`;
+
 async function resolveTokens(
   db: AppEnv['Variables']['db'],
   audience: z.infer<typeof BroadcastSchema>['audience'],
@@ -61,7 +75,7 @@ async function resolveTokens(
     const rows = await db
       .select({ token: deviceTokens.expoPushToken, userId: deviceTokens.userId })
       .from(deviceTokens)
-      .where(eq(deviceTokens.isActive, true));
+      .where(and(eq(deviceTokens.isActive, true), wantsBroadcasts));
     return rows;
   }
 
@@ -69,7 +83,13 @@ async function resolveTokens(
     const rows = await db
       .select({ token: deviceTokens.expoPushToken, userId: deviceTokens.userId })
       .from(deviceTokens)
-      .where(and(eq(deviceTokens.isActive, true), eq(deviceTokens.platform, audience.value)));
+      .where(
+        and(
+          eq(deviceTokens.isActive, true),
+          eq(deviceTokens.platform, audience.value),
+          wantsBroadcasts,
+        ),
+      );
     return rows;
   }
 
@@ -82,6 +102,7 @@ async function resolveTokens(
         and(
           eq(deviceTokens.isActive, true),
           eq(users.entitlement, audience.value),
+          wantsBroadcasts,
         ),
       );
     return rows;
@@ -91,7 +112,13 @@ async function resolveTokens(
   const rows = await db
     .select({ token: deviceTokens.expoPushToken, userId: deviceTokens.userId })
     .from(deviceTokens)
-    .where(and(eq(deviceTokens.isActive, true), inArray(deviceTokens.userId, audience.value)));
+    .where(
+      and(
+        eq(deviceTokens.isActive, true),
+        inArray(deviceTokens.userId, audience.value),
+        wantsBroadcasts,
+      ),
+    );
   return rows;
 }
 

@@ -24,7 +24,7 @@ import { router, Stack, ThemeProvider as NavThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState, View } from 'react-native';
+import { Appearance, AppState, View } from 'react-native';
 import { ErrorBoundary } from 'react-error-boundary';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -488,6 +488,14 @@ function ThemedShell({ children }: { children: ReactNode }) {
     }),
     [t],
   );
+
+  // The theme picked in Profile is ours alone unless the system is told:
+  // without this the keyboard, alerts and share sheets keep following the
+  // PHONE's setting — a white keyboard under a dark app (seen on build 11).
+  // 'System' hands the choice back to the phone.
+  useEffect(() => {
+    Appearance.setColorScheme(t.mode === 'system' ? 'unspecified' : t.mode);
+  }, [t.mode]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.colors.bg, direction: t.isRTL ? 'rtl' : 'ltr' }}>

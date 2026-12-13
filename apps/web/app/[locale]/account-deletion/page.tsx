@@ -119,8 +119,14 @@ export default async function AccountDeletionPage({
               <li>Your account and profile (email, display name, avatar).</li>
               <li>Photos and videos you uploaded as inputs.</li>
               <li>Your generation history and generated outputs.</li>
+              <li>The prompts you wrote, erased immediately.</li>
               <li>Your remaining credit balance.</li>
             </ul>
+            <p className="mt-3 text-[15px] leading-7 text-foreground/85">
+              A plan bought on this website is cancelled at the moment you delete your account. A
+              plan bought inside the iOS or Android app is billed by Apple or Google and has to be
+              cancelled with them &mdash; deleting your account does not stop it.
+            </p>
           </section>
 
           <section>

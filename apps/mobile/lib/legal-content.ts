@@ -176,7 +176,7 @@ const PRIVACY: LegalDoc = {
       paragraphs: [
         'Identity: Clerk (authentication).',
         'Hosting & storage: Cloudflare (Workers, R2 object storage), Neon (Postgres database).',
-        'AI providers: Google (Gemini), Kling, BytePlus (Seedance and Seedream), OpenAI, fal and ElevenLabs. They receive the inputs for a generation and process them only to produce your output. We ask for your agreement before the first time anything is sent, and you can withdraw it in Profile \u2192 AI data sharing.',
+        'AI providers: Google (Gemini), Kling, BytePlus (Seedance and Seedream), OpenAI, fal and ElevenLabs. They receive the inputs for a generation and process them only to produce your output. In our mobile apps we ask for your agreement before the first time anything is sent, and you can withdraw it in Profile \u2192 AI data sharing.',
         'Subscriptions & billing: Apple and Google (purchases made in the app), RevenueCat (records of those purchases), and Stripe (purchases made on our website). We never see or store your card number.',
         'Crash and error diagnostics: Sentry.',
         'Email: Resend (delivering account and billing emails).',
@@ -201,7 +201,7 @@ const PRIVACY: LegalDoc = {
     {
       heading: '6. Your rights',
       paragraphs: [
-        'UAE residents — under UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (the "PDPL"), you have the right to: (a) request information about how we process your data; (b) ask us to correct inaccurate data; (c) ask us to delete your data; (d) request a portable copy of the data you provided to us; (e) restrict or object to certain processing; and (f) withdraw consent at any time where consent is the basis for processing. Your agreement to AI data sharing can be withdrawn at any time in Profile \u2192 AI data sharing.',
+        'UAE residents — under UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (the "PDPL"), you have the right to: (a) request information about how we process your data; (b) ask us to correct inaccurate data; (c) ask us to delete your data; (d) request a portable copy of the data you provided to us; (e) restrict or object to certain processing; and (f) withdraw consent at any time where consent is the basis for processing. Your agreement to AI data sharing can be withdrawn at any time in the mobile app under Profile \u2192 AI data sharing, or by emailing us.',
         'You can exercise all of these inside the App (Profile \u2192 Account \u2192 Delete account) or by emailing ' + CONTACT + '. We respond within 30 days. If you believe we have not handled your data properly you may contact the UAE Data Office.',
         'EU/UK residents: our lawful bases under the GDPR / UK GDPR are contract performance (to provide the App), legitimate interests (security, abuse prevention), legal obligation, and consent (for optional features).',
         'California residents: we do not sell or share your personal information as those terms are defined by the CCPA/CPRA.',
@@ -261,7 +261,7 @@ const AI_DISCLOSURE: LegalDoc = {
     {
       heading: 'Inputs you upload',
       paragraphs: [
-        'Inputs (photos, videos, audio and prompts) are sent to the AI provider that runs the model or template you selected \u2014 one of Google, Kling, BytePlus, OpenAI, fal or ElevenLabs. We ask for your agreement before the first time, and you can withdraw it at any time in Profile \u2192 AI data sharing; nothing further is sent until you agree again. The provider processes the input solely to generate your output, under the data-handling terms in our Privacy Policy. Inputs are also stored in your private folder on our infrastructure so you can re-run or remix later; you can delete them anytime from the Library tab.',
+        'Inputs (photos, videos, audio and prompts) are sent to the AI provider that runs the model or template you selected \u2014 one of Google, Kling, BytePlus, OpenAI, fal or ElevenLabs. In our mobile apps we ask for your agreement before the first time, and you can withdraw it at any time in Profile \u2192 AI data sharing; nothing further is sent from the app until you agree again. The provider processes the input solely to generate your output, under the data-handling terms in our Privacy Policy. Inputs are also stored in your private folder on our infrastructure so you can re-run or remix later; you can delete them anytime from the Library tab.',
       ],
     },
     {

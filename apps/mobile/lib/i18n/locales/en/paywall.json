@@ -1,46 +1,59 @@
 {
-  "close": "Close paywall",
-  "eyebrow": "Clickefy Pro",
+  "close": "Close plans",
+  "eyebrow": "Clickefy plans",
   "headlineLine1": "Make every shot",
   "headlineLine2": "scroll-stopping.",
   "perks": {
-    "templates": {
-      "title": "Unlimited templates",
-      "subtitle": "Every studio + premium template"
+    "credits": {
+      "title": "Credits every month",
+      "subtitle": "A fresh allowance for your images and videos"
     },
-    "video": {
-      "title": "Video generations",
-      "subtitle": "Cinematic motion clips in up to 4K"
+    "everywhere": {
+      "title": "One account everywhere",
+      "subtitle": "Your plan and credits work in the app and on clickefy.ai"
     },
-    "multiImage": {
-      "title": "Multi-image sets",
-      "subtitle": "Carousels & lookbooks in one tap"
-    },
-    "downloads": {
-      "title": "High-res downloads",
-      "subtitle": "Export PNG / MP4 with zero watermark"
+    "change": {
+      "title": "Change plan any time",
+      "subtitle": "Upgrade and your unspent credits come with you"
     }
   },
   "chooseYourPlan": "Choose your plan",
   "plans": {
-    "weekly": "Weekly",
-    "monthly": "Monthly",
-    "annual": "Annual",
-    "bestValue": "Best value",
-    "perWeek": "/ week",
     "perMonth": "/ month",
-    "perYear": "/ year",
-    "creditsIncluded_one": "{{formatted}} credit included",
-    "creditsIncluded_other": "{{formatted}} credits included"
+    "creditsMonthly_one": "{{formatted}} credit every month",
+    "creditsMonthly_other": "{{formatted}} credits every month",
+    "current": "Current plan"
   },
   "cta": {
-    "subscribe": "Continue",
-    "autoRenew": "Plans auto-renew until canceled. Cancel anytime in your device's Subscriptions settings."
+    "subscribe": "Subscribe",
+    "change": "Change plan",
+    "isCurrent": "This is your plan",
+    "done": "Done",
+    "summary": "{{plan}} · {{price}} per month · renews automatically"
   },
+  "disclosure": {
+    "ios": "Payment is charged to your Apple Account when you confirm. Your plan renews automatically every month at the price shown unless you cancel at least 24 hours before the current period ends. You can manage or cancel it at any time in your App Store account settings.",
+    "android": "Payment is charged to your Google Play account when you confirm. Your plan renews automatically every month at the price shown until you cancel. You can manage or cancel it at any time in Google Play, under Payments and subscriptions."
+  },
+  "manage": "Manage subscription",
+  "endsOn": "Your plan ends on {{date}} and will not renew.",
+  "renewsOn": "Renews on {{date}}.",
+  "elsewhere": {
+    "title": "You are on the {{plan}} plan",
+    "web": "This plan was bought on clickefy.ai. Changes and cancellation are handled in your account on the website.",
+    "appStore": "This plan was bought on the App Store. Manage it on your Apple device, in your App Store account settings.",
+    "playStore": "This plan was bought on Google Play. Manage it on your Android device, in Google Play.",
+    "included": "Your account already includes this plan. There is nothing to buy here."
+  },
+  "activatingTitle": "Almost there",
+  "activatingBody": "Your purchase went through. Your plan and credits will appear in a moment.",
+  "downgradeTitle": "Plan change booked",
+  "downgradeBody": "You stay on your current plan until it renews, then move to {{plan}}.",
   "restore": "Restore",
   "restoring": "Restoring…",
   "restoredTitle": "Restored",
   "restoredBody": "Your purchases have been restored.",
+  "nothingToRestore": "We found no active plan to restore on this store account.",
   "terms": "Terms",
   "privacy": "Privacy",
   "unavailable": "Plans are unavailable right now. Please try again later.",

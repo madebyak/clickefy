@@ -51,6 +51,7 @@ import type {
   MediaUsage,
   ProjectsListResponse,
   SDKClient,
+  BillingPlans,
   StoreCatalog,
   StudioFolder,
   StudioProject,
@@ -1085,6 +1086,16 @@ export function createHttpClient(options: HttpClientOptions): SDKClient {
       },
       async deleteFolder(folderId) {
         await mutateJson<void>('DELETE', `/v1/folders/${folderId}`);
+      },
+    },
+
+    billing: {
+      // `GET /v1/billing/plans` — the plan catalogue the website also
+      // reads. Auth is optional server-side; the token is attached when
+      // present so `current` says where the user's subscription lives.
+      async getPlans(): Promise<BillingPlans> {
+        const json = await get<ApiEnvelope<BillingPlans>>('/v1/billing/plans', { auth: true });
+        return { plans: json.data.plans ?? [], current: json.data.current ?? null };
       },
     },
 

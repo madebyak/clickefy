@@ -6,7 +6,8 @@
     "sectionTitle": "باقتك",
     "topUp": "شحن الرصيد",
     "credits": "الأرصدة",
-    "renews": "يتجدّد"
+    "renews": "يتجدّد",
+    "viewPlans": "الباقات"
   },
   "language": {
     "title": "اللغة",
@@ -66,7 +67,8 @@
   "actions": {
     "editProfile": "تعديل الملف الشخصي",
     "savedTemplates": "القوالب المحفوظة",
-    "buyCredits": "شراء أرصدة"
+    "buyCredits": "شراء أرصدة",
+    "plans": "الباقات"
   },
   "legal": {
     "title": "القانون والسياسات"
@@ -116,7 +118,8 @@
       "savedTemplates": "القوالب المحفوظة",
       "buyCredits": "شراء أرصدة",
       "notifications": "الإشعارات",
-      "settings": "الإعدادات"
+      "settings": "الإعدادات",
+      "plans": "الباقات"
     },
     "closeMenu": "إغلاق القائمة",
     "close": "إغلاق",

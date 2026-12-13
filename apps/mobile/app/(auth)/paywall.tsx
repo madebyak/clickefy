@@ -1,125 +1,207 @@
 /**
- * Paywall — RevenueCat-backed subscription screen.
+ * Paywall — the four Clickefy plans, sold through the App Store / Play.
  *
  * Data sources:
- *   - RevenueCat `offerings.current` → the purchasable packages + the
- *     store-localised price (`priceString`). This is the source of truth
- *     for what can be bought and at what price.
- *   - `GET /v1/store` → our DB catalog, used only to show how many credits
- *     each plan grants (matched to a package by store product id).
+ *   - `GET /v1/billing/plans` → the plan catalogue the WEBSITE also reads:
+ *     name, tier, credits per month, and the product id each storefront
+ *     sells it under. One catalogue, so a plan cannot mean one thing on
+ *     the web and another in the app.
+ *   - RevenueCat `offerings.current` → what this device can actually buy
+ *     and the store's own localised price (`priceString`). The store is
+ *     the truth for what a customer pays; we never print a price of ours.
+ *   A plan is offered only when BOTH know about it.
+ *   - `/me` → where the user's subscription lives, if they have one.
  *
- * Purchase flow: `purchasePackage()` → on success we invalidate `/me` so the
- * server-authoritative credits/entitlement refresh (the RevenueCat webhook
- * grants them backend-side; `RevenueCatBridge` also refreshes on the
- * customer-info change). Cancellation is a no-op (not an error).
+ * One subscription per account. Neither store can see the other, so:
+ *   - subscribed on the web, on the other store, or by a complimentary
+ *     plan → the plan is shown as theirs and NOTHING is for sale;
+ *   - subscribed on this store → the current plan is marked and the
+ *     others are a plan CHANGE, plus a way to manage the subscription.
  *
- * Compliance (App Store 3.1.1 / 3.1.2): every plan shows price + term, the
- * sticky footer carries auto-renew disclosure text + Terms/Privacy links,
- * and a Restore Purchases action is always available.
+ * Purchase flow: `purchasePackage()` → the RevenueCat webhook grants the
+ * plan and credits server-side → we re-read `/me` until it shows. A
+ * downgrade lands at the next renewal, so nothing is waited for.
  *
- * Graceful states: if RevenueCat isn't configured yet (keys not set) or the
- * offering is empty, the screen shows an "unavailable" message instead of
- * crashing — it never blocks the user from closing.
+ * Compliance (App Store 3.1.1 / 3.1.2, Play subscriptions policy): each
+ * plan shows its name, what it includes, its length and its price; the
+ * renewal terms are spelled out; Terms and Privacy are one tap away;
+ * Restore Purchases and Manage Subscription are always reachable.
+ *
+ * Graceful states: if RevenueCat isn't configured or nothing is
+ * purchasable, the screen says so — it never blocks the user from closing.
  */
 
 import { Button, HStack, Pressable, Stack, Text, useTheme } from '@clickfy/ui';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { BillingPlan } from '@clickfy/sdk';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/ui/Icon';
 import {
   getCurrentOffering,
+  hasActiveEntitlement,
   isRevenueCatReady,
+  manageSubscriptionsUrl,
   purchasePackage,
   restorePurchases,
   type PurchasesPackage,
 } from '@/lib/revenuecat';
 import { getSDK } from '@/lib/sdk';
-import { ME_QUERY_KEY, useSession } from '@/lib/use-session';
+import { useSession } from '@/lib/use-session';
+
+/** The storefront this device buys from. */
+const THIS_STORE = Platform.OS === 'ios' ? 'app_store' : 'play_store';
+const ANDROID_PACKAGE = 'ai.clickefy.app';
 
 const PERKS: { icon: IconName; key: string }[] = [
-  { icon: 'wand', key: 'templates' },
-  { icon: 'video', key: 'video' },
-  { icon: 'imageStack', key: 'multiImage' },
-  { icon: 'download', key: 'downloads' },
+  { icon: 'credit', key: 'credits' },
+  { icon: 'imageStack', key: 'everywhere' },
+  { icon: 'wand', key: 'change' },
 ];
 
-/** Map RevenueCat package types to our i18n label + per-period suffix. */
-const PERIOD: Record<string, { labelKey: string; perKey: string }> = {
-  WEEKLY: { labelKey: 'plans.weekly', perKey: 'plans.perWeek' },
-  MONTHLY: { labelKey: 'plans.monthly', perKey: 'plans.perMonth' },
-  ANNUAL: { labelKey: 'plans.annual', perKey: 'plans.perYear' },
-};
+interface Offer {
+  plan: BillingPlan;
+  pkg: PurchasesPackage;
+}
+
+/**
+ * Whether a store product is the one a catalogue row names. Google
+ * reports a subscription as `<subscription>:<base plan>`, and the
+ * catalogue may hold either form, so compare the subscription part.
+ */
+function sameProduct(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  return a === b || a.split(':')[0] === b.split(':')[0];
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function PaywallScreen() {
   const { colors, accent } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useTranslation('paywall');
-  const queryClient = useQueryClient();
-  const { meQuery } = useSession();
+  const { t, i18n } = useTranslation('paywall');
+  const { isAuthed, meQuery } = useSession();
+  const me = meQuery.data;
 
-  // RevenueCat offering (packages + localised prices).
+  // What this device can buy, with the store's own prices.
   const offeringQuery = useQuery({
     queryKey: ['revenuecat', 'offering'],
     queryFn: getCurrentOffering,
     enabled: isRevenueCatReady(),
     staleTime: 5 * 60_000,
   });
-  // DB catalog — only for the "N credits included" line per plan.
-  const catalogQuery = useQuery({
-    queryKey: ['store', 'catalog'],
-    queryFn: () => getSDK().store.getCatalog(),
+  // The plan catalogue shared with the website.
+  const plansQuery = useQuery({
+    queryKey: ['billing', 'plans', isAuthed],
+    queryFn: () => getSDK().billing.getPlans(),
     staleTime: 5 * 60_000,
   });
 
-  // Memoised: a fresh array on every render made the default-selection
-  // effect below re-run on every render too.
-  const packages = useMemo(
-    () => offeringQuery.data?.availablePackages ?? [],
-    [offeringQuery.data?.availablePackages],
-  );
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [purchasing, setPurchasing] = useState(false);
   const [restoring, setRestoring] = useState(false);
 
-  // Annual is pre-selected (best value), else monthly, else the first.
-  // DERIVED rather than written by an effect: `null` means "the user has
-  // not picked yet", so a refetch can no longer overwrite a real choice.
-  const defaultId = useMemo(() => {
-    const preferred =
-      packages.find((p) => p.packageType === 'ANNUAL') ??
-      packages.find((p) => p.packageType === 'MONTHLY') ??
-      packages[0];
-    return preferred?.identifier ?? null;
-  }, [packages]);
+  const monthlyPlans = useMemo(
+    () =>
+      (plansQuery.data?.plans ?? [])
+        .filter((p) => p.interval === 'month')
+        .sort((a, b) => a.displayOrder - b.displayOrder),
+    [plansQuery.data?.plans],
+  );
 
+  // A plan is on offer only when the catalogue AND the store both have it.
+  const offers = useMemo<Offer[]>(() => {
+    const packages = offeringQuery.data?.availablePackages ?? [];
+    const out: Offer[] = [];
+    for (const plan of monthlyPlans) {
+      const pkg = packages.find((p) => sameProduct(p.product.identifier, plan.products[THIS_STORE]));
+      if (pkg) out.push({ plan, pkg });
+    }
+    return out;
+  }, [monthlyPlans, offeringQuery.data?.availablePackages]);
+
+  // ── Where the user's subscription lives ───────────────────────────
+  const entitlement = me?.entitlement ?? 'free';
+  const isSubscribed = entitlement !== 'free';
+  const platform = me?.subscriptionPlatform ?? null;
+  const onThisStore = isSubscribed && platform === THIS_STORE;
+  /** Subscribed, but not through this store: nothing may be sold here. */
+  const elsewhere = isSubscribed && !onThisStore;
+
+  const currentOffer = onThisStore
+    ? offers.find((o) => sameProduct(o.pkg.product.identifier, me?.subscriptionProductId))
+    : undefined;
+  const currentPlanName =
+    monthlyPlans.find((p) => p.tier === entitlement)?.displayName ??
+    entitlement.charAt(0).toUpperCase() + entitlement.slice(1).replace('_', ' ');
+
+  // Pre-selected: the plan they are on; otherwise the second rung, else
+  // the first. DERIVED rather than written by an effect — `null` means
+  // "the user has not picked yet", so a refetch cannot undo a real choice.
+  const defaultId = currentOffer?.plan.id ?? offers[1]?.plan.id ?? offers[0]?.plan.id ?? null;
   const selectedId = chosenId ?? defaultId;
+  const selected = offers.find((o) => o.plan.id === selectedId);
+  const selectedIsCurrent = !!selected && selected.plan.id === currentOffer?.plan.id;
 
-  const creditsFor = (storeProductId: string): number | undefined =>
-    catalogQuery.data?.subscriptions.find((s) => s.storeProductId === storeProductId)
-      ?.creditsPerPeriod;
+  const formatDate = (iso: string) =>
+    new Date(iso).toLocaleDateString(i18n.language, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
+  /**
+   * Re-read `/me` until the webhook's grant shows. The store has already
+   * taken the money by the time this runs; what is being waited for is
+   * our own server hearing about it, normally a second or two.
+   */
+  const waitForPlan = async (productId: string): Promise<boolean> => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const res = await meQuery.refetch();
+      if (sameProduct(res.data?.subscriptionProductId, productId)) return true;
+      await sleep(1500);
+    }
+    return false;
+  };
 
   const handleSubscribe = async () => {
-    const pkg = packages.find((p) => p.identifier === selectedId);
-    if (!pkg || purchasing) return;
+    if (!selected || purchasing || selectedIsCurrent) return;
     setPurchasing(true);
+    // A move to a smaller plan takes effect at the next renewal on both
+    // stores; a move to a larger one, and a first purchase, at once.
+    const isDowngrade =
+      !!currentOffer && selected.plan.creditsPerPeriod < currentOffer.plan.creditsPerPeriod;
+
     // Pass the DB user id (never the Clerk-id fallback) so the purchase
     // self-heals RC identity — an anonymous-id purchase would be lost.
-    const res = await purchasePackage(pkg, { dbUserId: meQuery.data?.id });
-    setPurchasing(false);
-    if (res.status === 'cancelled') return;
+    const res = await purchasePackage(selected.pkg, {
+      dbUserId: me?.id,
+      replacingProductId: currentOffer?.pkg.product.identifier ?? null,
+    });
+    if (res.status === 'cancelled') {
+      setPurchasing(false);
+      return;
+    }
     if (res.status === 'error') {
+      setPurchasing(false);
       Alert.alert(t('errorTitle'), t('purchaseFailed'));
       return;
     }
-    // Success — the webhook grants credits server-side; refresh /me so the
-    // new balance + entitlement render, then return to the app.
-    await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+
+    if (isDowngrade) {
+      setPurchasing(false);
+      Alert.alert(t('downgradeTitle'), t('downgradeBody', { plan: selected.plan.displayName }));
+      return;
+    }
+
+    const landed = await waitForPlan(selected.pkg.product.identifier);
+    setPurchasing(false);
+    if (!landed) Alert.alert(t('activatingTitle'), t('activatingBody'));
     router.replace('/(tabs)');
   };
 
@@ -127,19 +209,54 @@ export default function PaywallScreen() {
     if (restoring) return;
     setRestoring(true);
     const res = await restorePurchases();
+    await meQuery.refetch();
     setRestoring(false);
     if (res.status === 'error') {
       Alert.alert(t('errorTitle'), t('purchaseFailed'));
       return;
     }
-    await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-    Alert.alert(t('restoredTitle'), t('restoredBody'));
+    // Only claim a restore when the store actually had something.
+    if (hasActiveEntitlement(res.customerInfo)) {
+      Alert.alert(t('restoredTitle'), t('restoredBody'));
+    } else {
+      Alert.alert(t('restore'), t('nothingToRestore'));
+    }
+  };
+
+  const handleManage = () => {
+    void Linking.openURL(manageSubscriptionsUrl(ANDROID_PACKAGE)).catch(() => {});
   };
 
   const handleClose = () => router.replace('/(tabs)');
 
-  const loading = offeringQuery.isLoading && isRevenueCatReady();
-  const unavailable = !isRevenueCatReady() || (!loading && packages.length === 0);
+  // Until `/me` answers we do not know whether this person already pays
+  // somewhere else — so nothing is offered. Right after sign-in that is a
+  // real window, and a web subscriber must not be able to buy in it.
+  const meLoading = isAuthed && !me;
+  const loading =
+    !elsewhere &&
+    (meLoading || plansQuery.isLoading || (offeringQuery.isLoading && isRevenueCatReady()));
+  const unavailable = !elsewhere && !loading && offers.length === 0;
+
+  const elsewhereBody = !elsewhere
+    ? ''
+    : platform === 'stripe'
+      ? t('elsewhere.web')
+      : platform === 'app_store'
+        ? t('elsewhere.appStore')
+        : platform === 'play_store'
+          ? t('elsewhere.playStore')
+          : t('elsewhere.included');
+
+  const cancelsAt = me?.subscriptionCancelsAt ?? null;
+  const renewsAt = me?.subscriptionRenewsAt ?? null;
+  const statusLine = !isSubscribed
+    ? null
+    : cancelsAt
+      ? t('endsOn', { date: formatDate(cancelsAt) })
+      : renewsAt && platform
+        ? t('renewsOn', { date: formatDate(renewsAt) })
+        : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -169,7 +286,7 @@ export default function PaywallScreen() {
         contentContainerStyle={{
           paddingTop: insets.top + 60,
           paddingHorizontal: 24,
-          paddingBottom: 260,
+          paddingBottom: insets.bottom + 200,
           gap: 28,
         }}
       >
@@ -194,73 +311,117 @@ export default function PaywallScreen() {
           </Text>
         </Stack>
 
-        {/* Perks */}
-        <Stack gap="md">
-          {PERKS.map((perk) => (
-            <HStack key={perk.key} align="center" gap="md">
-              <View
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  backgroundColor: accent.soft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Icon name={perk.icon} size={18} color={accent.deep} weight="fill" />
-              </View>
-              <Stack gap="xs" style={{ flex: 1 }}>
-                <Text variant="bodySemi" color="ink">
-                  {t(`perks.${perk.key}.title`)}
-                </Text>
-                <Text variant="caption" color="inkMuted">
-                  {t(`perks.${perk.key}.subtitle`)}
-                </Text>
-              </Stack>
-            </HStack>
-          ))}
-        </Stack>
-
-        {/* Plans */}
-        <Stack gap="sm">
-          <Text variant="overline" color="inkMuted" transform="uppercase">
-            {t('chooseYourPlan')}
-          </Text>
-
-          {loading ? (
-            <View style={{ paddingVertical: 32, alignItems: 'center' }}>
-              <ActivityIndicator color={accent.solid} />
-            </View>
-          ) : unavailable ? (
-            <View
-              style={{
-                padding: 16,
-                borderRadius: 16,
-                backgroundColor: colors.surface,
-                borderWidth: 1,
-                borderColor: colors.border,
-              }}
-            >
-              <Text variant="body" color="inkMuted" align="center">
-                {t('unavailable')}
+        {elsewhere ? (
+          /* Subscribed somewhere this store cannot see: show it, sell nothing. */
+          <View
+            style={{
+              padding: 18,
+              borderRadius: 18,
+              backgroundColor: accent.soft,
+              borderWidth: 1,
+              borderColor: accent.solid,
+              gap: 8,
+            }}
+          >
+            <HStack align="center" gap="sm">
+              <Icon name="planVerified" size={20} color={accent.deep} weight="fill" />
+              <Text variant="bodySemi" color={accent.deep} style={{ flex: 1 }}>
+                {t('elsewhere.title', { plan: currentPlanName })}
               </Text>
-            </View>
-          ) : (
-            packages.map((pkg) => (
-              <PlanCard
-                key={pkg.identifier}
-                pkg={pkg}
-                credits={creditsFor(pkg.product.identifier)}
-                selected={selectedId === pkg.identifier}
-                onSelect={() => setChosenId(pkg.identifier)}
-              />
-            ))
-          )}
-        </Stack>
+            </HStack>
+            <Text variant="body" color="ink">
+              {elsewhereBody}
+            </Text>
+            {statusLine ? (
+              <Text variant="caption" color="inkMuted">
+                {statusLine}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            {/* What a plan is */}
+            <Stack gap="md">
+              {PERKS.map((perk) => (
+                <HStack key={perk.key} align="center" gap="md">
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      backgroundColor: accent.soft,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Icon name={perk.icon} size={18} color={accent.deep} weight="fill" />
+                  </View>
+                  <Stack gap="xs" style={{ flex: 1 }}>
+                    <Text variant="bodySemi" color="ink">
+                      {t(`perks.${perk.key}.title`)}
+                    </Text>
+                    <Text variant="caption" color="inkMuted">
+                      {t(`perks.${perk.key}.subtitle`)}
+                    </Text>
+                  </Stack>
+                </HStack>
+              ))}
+            </Stack>
+
+            {/* Plans */}
+            <Stack gap="sm">
+              <Text variant="overline" color="inkMuted" transform="uppercase">
+                {t('chooseYourPlan')}
+              </Text>
+
+              {loading ? (
+                <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+                  <ActivityIndicator color={accent.solid} />
+                </View>
+              ) : unavailable ? (
+                <View
+                  style={{
+                    padding: 16,
+                    borderRadius: 16,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Text variant="body" color="inkMuted" align="center">
+                    {t('unavailable')}
+                  </Text>
+                </View>
+              ) : (
+                offers.map((offer) => (
+                  <PlanCard
+                    key={offer.plan.id}
+                    offer={offer}
+                    isCurrent={offer.plan.id === currentOffer?.plan.id}
+                    selected={selectedId === offer.plan.id}
+                    onSelect={() => setChosenId(offer.plan.id)}
+                  />
+                ))
+              )}
+
+              {statusLine && !unavailable && !loading ? (
+                <Text variant="caption" color="inkMuted">
+                  {statusLine}
+                </Text>
+              ) : null}
+            </Stack>
+
+            {/* Renewal terms (App Store 3.1.2 / Play subscriptions policy) */}
+            {!unavailable && !loading ? (
+              <Text variant="caption" color="inkSubtle" style={{ lineHeight: 17 }}>
+                {t(Platform.OS === 'ios' ? 'disclosure.ios' : 'disclosure.android')}
+              </Text>
+            ) : null}
+          </>
+        )}
       </ScrollView>
 
-      {/* Sticky CTA + disclosures */}
+      {/* Sticky CTA + links */}
       <View
         style={{
           position: 'absolute',
@@ -276,41 +437,68 @@ export default function PaywallScreen() {
           gap: 10,
         }}
       >
-        <Button
-          variant="accent"
-          size="lg"
-          full
-          haptic="medium"
-          loading={purchasing}
-          disabled={unavailable || !selectedId || purchasing}
-          onPress={handleSubscribe}
-        >
-          {t('cta.subscribe')}
-        </Button>
+        {elsewhere ? (
+          <Button variant="accent" size="lg" full haptic="light" onPress={handleClose}>
+            {t('cta.done')}
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant="accent"
+              size="lg"
+              full
+              haptic="medium"
+              loading={purchasing}
+              disabled={unavailable || loading || !selected || selectedIsCurrent || purchasing}
+              onPress={handleSubscribe}
+            >
+              {selectedIsCurrent
+                ? t('cta.isCurrent')
+                : currentOffer
+                  ? t('cta.change')
+                  : t('cta.subscribe')}
+            </Button>
 
-        {/* Auto-renew disclosure (App Store 3.1.2) */}
-        <Text variant="caption" color="inkSubtle" align="center" style={{ lineHeight: 16 }}>
-          {t('cta.autoRenew')}
-        </Text>
+            {/* The exact thing being bought, next to the button that buys it. */}
+            {selected && !selectedIsCurrent ? (
+              <Text variant="caption" color="inkMuted" align="center" style={{ lineHeight: 16 }}>
+                {t('cta.summary', {
+                  plan: selected.plan.displayName,
+                  price: selected.pkg.product.priceString,
+                })}
+              </Text>
+            ) : null}
+          </>
+        )}
 
-        {/* Restore + legal links */}
-        <HStack align="center" justify="center" gap="md">
-          <Pressable onPress={handleRestore} haptic="light" disabled={restoring}>
-            <Text variant="caption" color="inkMuted" weight="600">
-              {restoring ? t('restoring') : t('restore')}
-            </Text>
-          </Pressable>
-          <Text variant="caption" color="inkSubtle">
-            ·
-          </Text>
+        {/* Restore · Manage · legal */}
+        <HStack align="center" justify="center" gap="md" style={{ flexWrap: 'wrap' }}>
+          {!elsewhere ? (
+            <>
+              <Pressable onPress={handleRestore} haptic="light" disabled={restoring}>
+                <Text variant="caption" color="inkMuted" weight="600">
+                  {restoring ? t('restoring') : t('restore')}
+                </Text>
+              </Pressable>
+              <Dot />
+            </>
+          ) : null}
+          {onThisStore ? (
+            <>
+              <Pressable onPress={handleManage} haptic="light">
+                <Text variant="caption" color="inkMuted" weight="600">
+                  {t('manage')}
+                </Text>
+              </Pressable>
+              <Dot />
+            </>
+          ) : null}
           <Pressable onPress={() => router.push('/legal/terms')} haptic="light">
             <Text variant="caption" color="inkMuted" weight="600">
               {t('terms')}
             </Text>
           </Pressable>
-          <Text variant="caption" color="inkSubtle">
-            ·
-          </Text>
+          <Dot />
           <Pressable onPress={() => router.push('/legal/privacy')} haptic="light">
             <Text variant="caption" color="inkMuted" weight="600">
               {t('privacy')}
@@ -322,24 +510,28 @@ export default function PaywallScreen() {
   );
 }
 
+function Dot() {
+  return (
+    <Text variant="caption" color="inkSubtle">
+      ·
+    </Text>
+  );
+}
+
 function PlanCard({
-  pkg,
-  credits,
+  offer,
+  isCurrent,
   selected,
   onSelect,
 }: {
-  pkg: PurchasesPackage;
-  credits: number | undefined;
+  offer: Offer;
+  isCurrent: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
   const { colors, accent } = useTheme();
   const { t } = useTranslation('paywall');
-
-  const period = PERIOD[pkg.packageType];
-  const label = period ? t(period.labelKey) : pkg.product.title;
-  const per = period ? t(period.perKey) : '';
-  const isAnnual = pkg.packageType === 'ANNUAL';
+  const { plan, pkg } = offer;
 
   return (
     <Pressable
@@ -383,9 +575,9 @@ function PlanCard({
         <Stack gap="xs" style={{ flex: 1 }}>
           <HStack align="center" gap="sm">
             <Text variant="bodySemi" color={selected ? accent.deep : 'ink'}>
-              {label}
+              {plan.displayName}
             </Text>
-            {isAnnual ? (
+            {isCurrent ? (
               <View
                 style={{
                   paddingHorizontal: 8,
@@ -400,38 +592,32 @@ function PlanCard({
                   transform="uppercase"
                   style={{ fontSize: 10, letterSpacing: 0.6 }}
                 >
-                  {t('plans.bestValue')}
+                  {t('plans.current')}
                 </Text>
               </View>
             ) : null}
           </HStack>
-          {credits !== undefined ? (
-            <Text variant="caption" color="inkMuted">
-              {t('plans.creditsIncluded', {
-                count: credits,
-                formatted: credits.toLocaleString(),
-              })}
-            </Text>
-          ) : null}
+          <Text variant="caption" color="inkMuted">
+            {t('plans.creditsMonthly', {
+              count: plan.creditsPerPeriod,
+              formatted: plan.creditsPerPeriod.toLocaleString(),
+            })}
+          </Text>
         </Stack>
 
-        <Stack align="flex-end" gap="xs">
-          <HStack align="baseline" gap="xs">
-            <Text
-              variant="mono"
-              color={selected ? accent.deep : 'ink'}
-              weight="700"
-              style={{ fontSize: 18 }}
-            >
-              {pkg.product.priceString}
-            </Text>
-            {per ? (
-              <Text variant="caption" color="inkMuted">
-                {per}
-              </Text>
-            ) : null}
-          </HStack>
-        </Stack>
+        <HStack align="baseline" gap="xs">
+          <Text
+            variant="mono"
+            color={selected ? accent.deep : 'ink'}
+            weight="700"
+            style={{ fontSize: 18 }}
+          >
+            {pkg.product.priceString}
+          </Text>
+          <Text variant="caption" color="inkMuted">
+            {t('plans.perMonth')}
+          </Text>
+        </HStack>
       </View>
     </Pressable>
   );

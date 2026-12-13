@@ -17,7 +17,7 @@
 import { Button, HStack, Pressable, Stack, Text, useTheme } from '@clickfy/ui';
 import type { StoreCreditPack } from '@clickfy/sdk';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
@@ -39,7 +39,22 @@ interface PackRow {
   pkg: PurchasesPackage;
 }
 
-export default function BuyCreditsScreen() {
+/**
+ * Credit packs are a v2 feature. The first store release sells plans only,
+ * so every way into this screen has been pointed at the plans screen, and
+ * the route itself redirects — a stale deep link or notification cannot
+ * land someone on products the stores do not have. The screen below is
+ * kept whole so v2 is a matter of flipping this back on (and creating the
+ * pack products in App Store Connect / Play).
+ */
+const CREDIT_PACKS_ENABLED = false;
+
+export default function BuyCreditsRoute() {
+  if (!CREDIT_PACKS_ENABLED) return <Redirect href="/paywall" />;
+  return <BuyCreditsScreen />;
+}
+
+function BuyCreditsScreen() {
   const { colors, accent } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();

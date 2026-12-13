@@ -1,50 +1,63 @@
 {
-  "close": "إغلاق صفحة الاشتراك",
-  "eyebrow": "Clickefy Pro",
+  "close": "إغلاق صفحة الباقات",
+  "eyebrow": "باقات Clickefy",
   "headlineLine1": "اجعل كل لقطة",
   "headlineLine2": "تجذب الأنظار.",
   "perks": {
-    "templates": {
-      "title": "قوالب غير محدودة",
-      "subtitle": "كل قوالب الاستوديو والقوالب المميّزة"
+    "credits": {
+      "title": "رصيد جديد كل شهر",
+      "subtitle": "رصيد شهري متجدّد لصورك ومقاطع الفيديو"
     },
-    "video": {
-      "title": "توليد الفيديو",
-      "subtitle": "مقاطع فيديو سينمائية بدقة تصل إلى 4K"
+    "everywhere": {
+      "title": "حساب واحد في كل مكان",
+      "subtitle": "باقتك ورصيدك يعملان في التطبيق وعلى clickefy.ai"
     },
-    "multiImage": {
-      "title": "مجموعات متعددة الصور",
-      "subtitle": "صور دوّارة ومجموعات إطلالات بضغطة واحدة"
-    },
-    "downloads": {
-      "title": "تنزيلات عالية الدقة",
-      "subtitle": "صدّر PNG / MP4 بدون أي علامة مائية"
+    "change": {
+      "title": "غيّر باقتك متى شئت",
+      "subtitle": "عند الترقية ينتقل معك رصيدك غير المستخدم"
     }
   },
   "chooseYourPlan": "اختر باقتك",
   "plans": {
-    "weekly": "أسبوعي",
-    "monthly": "شهري",
-    "annual": "سنوي",
-    "bestValue": "الأفضل قيمة",
-    "perWeek": "/ أسبوعيًا",
     "perMonth": "/ شهريًا",
-    "perYear": "/ سنويًا",
-    "creditsIncluded_zero": "{{formatted}} رصيد متضمَّن",
-    "creditsIncluded_one": "رصيد واحد متضمَّن",
-    "creditsIncluded_two": "رصيدان متضمَّنان",
-    "creditsIncluded_few": "{{formatted}} أرصدة متضمَّنة",
-    "creditsIncluded_many": "{{formatted}} رصيدًا متضمَّنًا",
-    "creditsIncluded_other": "{{formatted}} رصيد متضمَّن"
+    "creditsMonthly_zero": "{{formatted}} رصيد كل شهر",
+    "creditsMonthly_one": "رصيد واحد كل شهر",
+    "creditsMonthly_two": "رصيدان كل شهر",
+    "creditsMonthly_few": "{{formatted}} أرصدة كل شهر",
+    "creditsMonthly_many": "{{formatted}} رصيدًا كل شهر",
+    "creditsMonthly_other": "{{formatted}} رصيد كل شهر",
+    "current": "باقتك الحالية"
   },
   "cta": {
-    "subscribe": "متابعة",
-    "autoRenew": "تتجدّد الباقات تلقائيًا حتى الإلغاء. يمكنك الإلغاء في أي وقت من إعدادات الاشتراكات في جهازك."
+    "subscribe": "اشترك",
+    "change": "تغيير الباقة",
+    "isCurrent": "هذه باقتك الحالية",
+    "done": "تم",
+    "summary": "{{plan}} · {{price}} شهريًا · تتجدّد تلقائيًا"
   },
+  "disclosure": {
+    "ios": "يُخصم المبلغ من حساب Apple الخاص بك عند تأكيد الشراء. تتجدّد باقتك تلقائيًا كل شهر بالسعر المعروض ما لم تُلغِها قبل 24 ساعة على الأقل من نهاية الفترة الحالية. يمكنك إدارة الاشتراك أو إلغاؤه في أي وقت من إعدادات حسابك في App Store.",
+    "android": "يُخصم المبلغ من حسابك في Google Play عند تأكيد الشراء. تتجدّد باقتك تلقائيًا كل شهر بالسعر المعروض حتى تُلغيها. يمكنك إدارة الاشتراك أو إلغاؤه في أي وقت من Google Play، ضمن «الدفعات والاشتراكات»."
+  },
+  "manage": "إدارة الاشتراك",
+  "endsOn": "تنتهي باقتك في {{date}} ولن تتجدّد.",
+  "renewsOn": "تتجدّد في {{date}}.",
+  "elsewhere": {
+    "title": "أنت مشترك في باقة {{plan}}",
+    "web": "تم شراء هذه الباقة من موقع clickefy.ai. يتم تغييرها أو إلغاؤها من حسابك على الموقع.",
+    "appStore": "تم شراء هذه الباقة من App Store. يمكنك إدارتها من جهاز Apple الخاص بك، في إعدادات حسابك في App Store.",
+    "playStore": "تم شراء هذه الباقة من Google Play. يمكنك إدارتها من جهاز Android الخاص بك، في Google Play.",
+    "included": "حسابك يتضمّن هذه الباقة بالفعل. لا يوجد ما تشتريه هنا."
+  },
+  "activatingTitle": "لحظات قليلة",
+  "activatingBody": "تمت عملية الشراء بنجاح. ستظهر باقتك ورصيدك خلال لحظات.",
+  "downgradeTitle": "تم حجز تغيير الباقة",
+  "downgradeBody": "ستبقى على باقتك الحالية حتى موعد تجديدها، ثم تنتقل إلى باقة {{plan}}.",
   "restore": "استعادة",
   "restoring": "جارٍ الاستعادة…",
   "restoredTitle": "تمت الاستعادة",
   "restoredBody": "تمت استعادة مشترياتك.",
+  "nothingToRestore": "لم نجد باقة فعّالة لاستعادتها على حساب المتجر هذا.",
   "terms": "الشروط",
   "privacy": "الخصوصية",
   "unavailable": "الباقات غير متاحة حاليًا. يرجى المحاولة لاحقًا.",

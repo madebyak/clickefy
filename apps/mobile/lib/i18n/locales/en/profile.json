@@ -6,7 +6,8 @@
     "sectionTitle": "Your plan",
     "topUp": "Top up",
     "credits": "Credits",
-    "renews": "Renews"
+    "renews": "Renews",
+    "viewPlans": "Plans"
   },
   "language": {
     "title": "Language",
@@ -66,7 +67,8 @@
   "actions": {
     "editProfile": "Edit profile",
     "savedTemplates": "Saved templates",
-    "buyCredits": "Buy credits"
+    "buyCredits": "Buy credits",
+    "plans": "Plans"
   },
   "legal": {
     "title": "Legal & policies"
@@ -116,7 +118,8 @@
       "savedTemplates": "Saved templates",
       "buyCredits": "Buy credits",
       "notifications": "Notifications",
-      "settings": "Settings"
+      "settings": "Settings",
+      "plans": "Plans"
     },
     "closeMenu": "Close menu",
     "close": "Close",

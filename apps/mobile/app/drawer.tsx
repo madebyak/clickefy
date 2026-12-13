@@ -60,7 +60,8 @@ const NAV_ITEMS: NavItem[] = [
   { icon: 'categories', labelKey: 'library', href: '/(tabs)/library' },
   { icon: 'projects', labelKey: 'projects', href: '/(tabs)/projects' },
   { icon: 'bookmark', labelKey: 'savedTemplates', href: '/saved' },
-  { icon: 'credit', labelKey: 'buyCredits', href: '/buy-credits' },
+  // Plans only for now: credit packs come back in v2 (see `buy-credits.tsx`).
+  { icon: 'credit', labelKey: 'plans', href: '/paywall' },
   { icon: 'bell', labelKey: 'notifications', href: '/notifications' },
   { icon: 'sliders', labelKey: 'settings', href: '/(tabs)/profile' },
 ];

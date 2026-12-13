@@ -155,7 +155,16 @@ export interface PurchaseResult {
  */
 export async function purchasePackage(
   pkg: PurchasesPackage,
-  opts?: { dbUserId?: string },
+  opts?: {
+    dbUserId?: string;
+    /**
+     * The product the customer is on now, when this purchase CHANGES a
+     * plan. Apple works it out from the subscription group and needs
+     * nothing. Google must be told which subscription is being replaced,
+     * or it sells a second one alongside the first.
+     */
+    replacingProductId?: string | null;
+  },
 ): Promise<PurchaseResult> {
   if (!configured) {
     return { status: 'error', error: new Error('RevenueCat not configured') };
@@ -167,7 +176,12 @@ export async function purchasePackage(
     return { status: 'error', error: new Error('identity_not_ready') };
   }
   try {
-    const { customerInfo } = await Purchases.purchasePackage(pkg);
+    const change =
+      Platform.OS === 'android' && opts?.replacingProductId
+        ? // Play's subscription id is the part before the base plan.
+          { oldProductIdentifier: opts.replacingProductId.split(':')[0]! }
+        : null;
+    const { customerInfo } = await Purchases.purchasePackage(pkg, null, change);
     return { status: 'purchased', customerInfo };
   } catch (err) {
     if ((err as { userCancelled?: boolean }).userCancelled) {
@@ -192,6 +206,16 @@ export async function restorePurchases(): Promise<PurchaseResult> {
   } catch (err) {
     return { status: 'error', error: err };
   }
+}
+
+/**
+ * Where the customer manages or cancels a store subscription. Apple and
+ * Google both require a way to reach this from inside the app.
+ */
+export function manageSubscriptionsUrl(androidPackage: string): string {
+  return Platform.OS === 'ios'
+    ? 'https://apps.apple.com/account/subscriptions'
+    : `https://play.google.com/store/account/subscriptions?package=${androidPackage}`;
 }
 
 /** Whether any entitlement is currently active on this customer. */

@@ -777,6 +777,51 @@ export interface NotificationsClient {
  * case a non-Clerk integration ever needs it, but it's not surfaced
  * on the live client.
  */
+// ─── Plans (the catalogue web and mobile share) ─────────────────────
+//
+// `GET /v1/billing/plans` — the four plans, the credits each grants, and
+// the product id each storefront sells it under. One catalogue for the
+// website and the app, so a plan cannot mean two different things.
+// Prices are NOT taken from here on mobile: the store is the truth for
+// what a customer pays in their own currency (`priceString`).
+
+export type BillingPlatform = 'stripe' | 'app_store' | 'play_store';
+
+export interface BillingPlan {
+  id: string;
+  tier: 'basic' | 'creator' | 'pro' | 'ultimate';
+  interval: 'month' | 'year';
+  creditsPerPeriod: number;
+  displayName: string;
+  displayOrder: number;
+  /** Product id per storefront. Absent = that storefront cannot sell it. */
+  products: Partial<Record<BillingPlatform, string>>;
+}
+
+export interface BillingCurrentSubscription {
+  tier: string;
+  /**
+   * WHERE the subscription lives. Neither store can see the other's, so
+   * this is what stops someone paying twice: a client on a different
+   * platform shows the plan as current and sells nothing.
+   * Null for a complimentary plan.
+   */
+  platform: BillingPlatform | null;
+  productId: string | null;
+  interval: 'month' | 'year' | null;
+  expiresAt: string | null;
+}
+
+export interface BillingPlans {
+  plans: BillingPlan[];
+  /** The signed-in user's live subscription, or null. */
+  current: BillingCurrentSubscription | null;
+}
+
+export interface BillingClient {
+  getPlans(): Promise<BillingPlans>;
+}
+
 export interface SDKClient {
   catalog: CatalogClient;
   credits: CreditsClient;
@@ -787,6 +832,7 @@ export interface SDKClient {
   media: MediaClient;
   models: ModelsClient;
   audio: AudioClient;
+  billing: BillingClient;
   tools: ToolsClient;
   trustedAssets: TrustedAssetsClient;
   notifications: NotificationsClient;

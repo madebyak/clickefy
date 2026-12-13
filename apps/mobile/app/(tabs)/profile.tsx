@@ -106,8 +106,8 @@ export default function ProfileScreen() {
                   {session?.plan?.tier ?? 'Free'}
                 </Text>
               </Stack>
-              <Button variant="accent" size="sm" onPress={() => router.push('/buy-credits')}>
-                {t('plan.topUp')}
+              <Button variant="accent" size="sm" onPress={() => router.push('/paywall')}>
+                {t('plan.viewPlans')}
               </Button>
             </HStack>
             <Divider />
@@ -308,8 +308,8 @@ export default function ProfileScreen() {
             <Divider />
             <ProfileRow
               icon="credit"
-              label={t('actions.buyCredits')}
-              onPress={() => router.push('/buy-credits')}
+              label={t('actions.plans')}
+              onPress={() => router.push('/paywall')}
             />
           </Stack>
         </Card>

@@ -247,14 +247,13 @@ export default function SearchScreen() {
             imageUri: c.imageUri,
             color: c.color,
           }))}
-          onPickCategory={(id) => {
-            // Tapping a category from the empty state isn't filterable
-            // here — the public list endpoint takes a single category
-            // — so we route to the home screen with that category
-            // pre-selected. (Out of scope to deep-link into home with
-            // a category param right now; we just dismiss search.)
-            void id;
-            router.back();
+          onPickCategory={(id, label) => {
+            // Filter right here: the same category scope the home tab
+            // hands in. Results replace this list, under a removable
+            // "In <category>" chip. (Until build 11 this only closed
+            // the search screen — the chips looked dead.)
+            Keyboard.dismiss();
+            setSearchFilters({ categoryId: id, categoryLabel: label });
           }}
         />
       ) : resultsQuery.isLoading ? (
@@ -513,7 +512,7 @@ function RecentsAndCategories({
   onRemoveRecent: (q: string) => void | Promise<void>;
   onClearRecents: () => void | Promise<void>;
   categories: { id: string; label: string; imageUri: string | null; color: string }[];
-  onPickCategory: (id: string) => void;
+  onPickCategory: (id: string, label: string) => void;
 }) {
   const { colors } = useTheme();
   const { t } = useTranslation('search');
@@ -602,7 +601,7 @@ function RecentsAndCategories({
             {categories.map((c) => (
               <Pressable
                 key={c.id}
-                onPress={() => onPickCategory(c.id)}
+                onPress={() => onPickCategory(c.id, c.label)}
                 haptic="selection"
                 accessibilityRole="button"
                 accessibilityLabel={t('categories.browseAccessibilityLabel', { category: c.label })}

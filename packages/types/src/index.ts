@@ -9,6 +9,7 @@ export * from './pricing';
 export * from './dunning-policy';
 export * from './refund-policy';
 export * from './plan-change-policy';
+export * from './store-subscription-policy';
 export * from './mime-sniff';
 export * from './subscription-state';
 export * from './provider-cost';

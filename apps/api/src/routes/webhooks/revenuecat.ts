@@ -10,39 +10,41 @@
  * constant-time-compare the inbound header against
  * `REVENUECAT_WEBHOOK_SECRET`.
  *
- * Event semantics (subset we act on):
+ * What each event does (the rule lives, tested, in
+ * `@clickfy/types/store-subscription-policy`):
  *
- *   INITIAL_PURCHASE      — first time the user buys this subscription
- *   RENEWAL               — recurring billing cycle succeeded
- *   PRODUCT_CHANGE        — user upgraded/downgraded between tiers
- *   CANCELLATION          — auto-renew turned off; ALSO how refunds
- *                           arrive (cancel_reason = CUSTOMER_SUPPORT)
- *   UNCANCELLATION        — user resubscribed before period_end
- *   EXPIRATION            — paid period elapsed; NOT renewed
- *   BILLING_ISSUE         — payment failed; grace-period managed by RC
- *   NON_RENEWING_PURCHASE — one-time consumable (credit pack)
+ *   INITIAL_PURCHASE /     → a PAYMENT. Look the product up in
+ *   RENEWAL                  `plan_products` (the same catalogue Stripe
+ *                            uses, so web and mobile cannot grant
+ *                            different amounts for one plan) and turn the
+ *                            wallet over with `rolloverSubscriptionLots`
+ *                            — carry on an upgrade, wipe on a renewal or
+ *                            a downgrade, exactly as on the web.
+ *   PRODUCT_CHANGE         → recorded only. RevenueCat calls it
+ *                            "informative"; its `product_id` is the OLD
+ *                            product. The change lands as its own RENEWAL
+ *                            (at once for an upgrade, at the period end
+ *                            for a downgrade).
+ *   UNCANCELLATION         → auto-renew back on. Clears the booked end
+ *                            date. No money moved, so no credits.
+ *   CANCELLATION           → auto-renew off: remember when access ends.
+ *                            With cancel_reason CUSTOMER_SUPPORT it is a
+ *                            REFUND: revoke now (subscription) or claw
+ *                            the credits back (pack).
+ *   EXPIRATION             → back to free, the period's unspent allowance
+ *                            forfeited, top-up clocks paused. Guarded so
+ *                            it can only end a STORE subscription — never
+ *                            a Stripe one or a comp — and never a period
+ *                            newer than the one that expired.
+ *   TRANSFER               → the store account's purchases moved to
+ *                            another of our users. Tier, dates and the
+ *                            UNSPENT part of the allowance move with it —
+ *                            never a fresh allowance.
+ *   NON_RENEWING_PURCHASE  → a credit pack: `credits + bonus_credits`
+ *                            into the top-up bucket.
  *
- * Bucket routing:
- *
- *   NON_RENEWING_PURCHASE  → look up productId in `credit_packs`;
- *                            grant `credits + bonus_credits` to the
- *                            `topup_credits` bucket. Never resets.
- *   INITIAL_PURCHASE /     → look up productId in `subscription_plans`
- *   RENEWAL /                (REQUIRED — unknown products are rejected,
- *   PRODUCT_CHANGE /         never defaulted to Pro); set entitlement +
- *   UNCANCELLATION           period dates; reset `subscription_credits`
- *                            to the plan's `credits_per_period` in ONE
- *                            atomic statement.
- *   EXPIRATION             → flip entitlement back to 'free' — but only
- *                            when the event isn't stale (guarded against
- *                            the upgrade race where the OLD plan's
- *                            EXPIRATION arrives after the NEW plan's
- *                            PRODUCT_CHANGE). `topup_credits` is NOT
- *                            cleared — unspendable until resubscribe.
- *   CANCELLATION           → cancel_reason CUSTOMER_SUPPORT = refund:
- *                            claw back the pack's credits (packs) or
- *                            expire immediately (subscriptions). Other
- *                            reasons are recorded only.
+ * Events from a store we do not sell through (RevenueCat's TEST_STORE,
+ * PROMOTIONAL grants) are recorded and left alone.
  *
  * Idempotency & retries:
  *
@@ -66,15 +68,29 @@
  */
 
 import { Hono } from 'hono';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import {
-  creditLedger,
   creditPacks,
+  payments,
+  planProducts,
+  plans,
   revenuecatEvents,
-  subscriptionPlans,
   users,
 } from '@clickfy/db';
+import {
+  classifyStoreEvent,
+  decideRollover,
+  isStorePlatform,
+  storeCashCents,
+  storeGrantRef,
+  storePlatformOf,
+  storeProductIdCandidates,
+  subscriptionLotExpiry,
+  type PlanInterval,
+  type StorePlatform,
+  type UserEntitlement,
+} from '@clickfy/types';
 
 import {
   TOPUP_LIFETIME_MS,
@@ -83,8 +99,12 @@ import {
   pauseTopupClocks,
   resumeTopupClocks,
   revokeCredits,
+  rolloverSubscriptionLots,
 } from '../../lib/credit-grants';
 import type { AppEnv } from '../../types';
+
+type Db = AppEnv['Variables']['db'];
+type RcEnvironment = 'SANDBOX' | 'PRODUCTION' | undefined;
 
 export const revenuecatWebhookRoute = new Hono<AppEnv>();
 
@@ -98,9 +118,22 @@ interface RcEventBody {
     id: string;
     type: string;
     event_timestamp_ms: number;
-    app_user_id: string;
+    /** Absent on TRANSFER, which names users in the two arrays below. */
+    app_user_id?: string;
     original_app_user_id?: string;
+    aliases?: string[];
+    transferred_from?: string[];
+    transferred_to?: string[];
+    /** APP_STORE | PLAY_STORE | TEST_STORE | PROMOTIONAL | STRIPE | … */
+    store?: string;
     product_id?: string;
+    /** PRODUCT_CHANGE only: the product being moved TO. */
+    new_product_id?: string;
+    /** The store's own id for this payment — the grant's idempotency key. */
+    transaction_id?: string | null;
+    original_transaction_id?: string | null;
+    /** USD. Null when unknown, 0 for a free period, negative for a refund. */
+    price?: number | null;
     entitlement_id?: string;
     entitlement_ids?: string[];
     expiration_at_ms?: number | null;
@@ -114,13 +147,6 @@ interface RcEventBody {
   };
   api_version?: string;
 }
-
-const SUBSCRIPTION_GRANT_EVENTS = new Set([
-  'INITIAL_PURCHASE',
-  'RENEWAL',
-  'PRODUCT_CHANGE',
-  'UNCANCELLATION',
-]);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -170,22 +196,33 @@ revenuecatWebhookRoute.post('/', async (c) => {
   }
 
   const ev = body?.event;
-  if (!ev?.id || !ev?.type || !ev?.app_user_id || !ev?.event_timestamp_ms) {
+  const action = ev?.type ? classifyStoreEvent(ev.type, ev.cancel_reason) : 'ignore';
+  // A TRANSFER names its users in `transferred_from` / `transferred_to`
+  // and carries no `app_user_id` at all; every other event must have one.
+  const subjectId =
+    ev?.app_user_id ?? (action === 'transfer' ? ev?.transferred_to?.[0] ?? ev?.transferred_from?.[0] : undefined);
+  if (!ev?.id || !ev?.type || !subjectId || !ev?.event_timestamp_ms) {
     return c.json(
       { error: { code: 'malformed_event', message: 'Required event fields missing.' } },
       400,
     );
   }
 
-  // Resolve `app_user_id` to our internal user. Mobile calls
+  // Resolve the event to our internal user. Mobile calls
   // `Purchases.logIn(user.id)` after Clerk resolves, so `app_user_id`
-  // should be our UUID. `$RCAnonymousID:` (pre-logIn) and any other
-  // non-UUID shape can NEVER match — skip the lookup entirely so a
-  // stray value can't crash the uuid cast outside the try/catch.
-  const isMatchableId = UUID_RE.test(ev.app_user_id);
-  const userRow = isMatchableId
-    ? await c.var.db.query.users.findFirst({ where: eq(users.id, ev.app_user_id) })
-    : null;
+  // should be our UUID. If the purchase happened a moment before that
+  // (an anonymous `$RCAnonymousID:`), the UUID is in `aliases` instead —
+  // RevenueCat's own advice is to search all three. Anything that is not
+  // a UUID can never match and is skipped before it reaches a uuid cast.
+  const candidateIds = [subjectId, ev.original_app_user_id, ...(ev.aliases ?? [])].filter(
+    (id, i, all): id is string => typeof id === 'string' && UUID_RE.test(id) && all.indexOf(id) === i,
+  );
+  const isMatchableId = candidateIds.length > 0;
+  const candidateRows = isMatchableId
+    ? await c.var.db.query.users.findMany({ where: inArray(users.id, candidateIds) })
+    : [];
+  // In the order above: the id the event is addressed to wins.
+  const userRow = candidateIds.map((id) => candidateRows.find((u) => u.id === id)).find(Boolean) ?? null;
 
   // Sandbox gate. During the TestFlight phase RC_ALLOW_SANDBOX="true"
   // lets test purchases exercise the full grant path; at public launch
@@ -200,7 +237,7 @@ revenuecatWebhookRoute.post('/', async (c) => {
     .values({
       eventId: ev.id,
       eventType: ev.type,
-      appUserId: ev.app_user_id,
+      appUserId: subjectId,
       userId: userRow?.id ?? null,
       productId: ev.product_id ?? null,
       entitlementId: ev.entitlement_id ?? ev.entitlement_ids?.[0] ?? null,
@@ -243,64 +280,120 @@ revenuecatWebhookRoute.post('/', async (c) => {
     return c.json({ ok: true, applied: false, reason: 'sandbox_ignored' });
   }
 
-  if (!userRow) {
-    if (!isMatchableId) {
-      // Anonymous / non-UUID id — a retry redelivers the same id, so
-      // retrying is futile. Record and close out.
-      await markProcessed('app_user_id is not a matchable internal user id');
-      return c.json({ ok: true, applied: false, reason: 'unmatched_user' });
-    }
-    // Valid UUID with no row (user not provisioned yet). Leave the
-    // event unprocessed and ask RC to retry — provisioning usually
-    // lands within seconds.
-    await c.var.db
-      .update(revenuecatEvents)
-      .set({ processingError: 'user not found (provisioning lag?) — retrying' })
-      .where(eq(revenuecatEvents.id, eventRowId));
-    return c.json({ error: { code: 'user_not_found', message: 'Retry.' } }, 503);
+  // Nothing to apply: closed out before the user lookup can ask RC to
+  // retry an event we would only have recorded anyway.
+  if (action === 'ignore' || action === 'product_change') {
+    const note =
+      action === 'product_change'
+        ? `recorded only — ${ev.product_id ?? '?'} → ${ev.new_product_id ?? '?'} lands with its own RENEWAL`
+        : `recorded only (${ev.type})`;
+    await markProcessed(note);
+    return c.json({ ok: true, applied: false, note });
+  }
+
+  // A purchase through a store we do not sell on. RevenueCat's own
+  // TEST_STORE and PROMOTIONAL grants carry product ids that exist
+  // nowhere in our catalogue; looking them up would throw and have RC
+  // retry a non-purchase five times.
+  const platform = storePlatformOf(ev.store);
+  if (!platform && action !== 'transfer') {
+    const note = `recorded only — store '${ev.store ?? 'unknown'}' is not one we sell through`;
+    await markProcessed(note);
+    return c.json({ ok: true, applied: false, note });
   }
 
   try {
     let note: string | undefined;
 
-    if (ev.type === 'NON_RENEWING_PURCHASE') {
-      await applyTopupPurchase({
+    if (action === 'transfer') {
+      note = await applyTransfer({
         db: c.var.db,
-        userId: userRow.id,
-        productId: ev.product_id ?? null,
-        environment: ev.environment,
         eventId: ev.id,
-      });
-    } else if (SUBSCRIPTION_GRANT_EVENTS.has(ev.type)) {
-      note = await applySubscriptionGrant({
-        db: c.var.db,
-        userId: userRow.id,
-        productId: ev.product_id ?? null,
-        expirationMs: ev.expiration_at_ms ?? null,
         environment: ev.environment,
-        eventId: ev.id,
+        fromIds: ev.transferred_from ?? [],
+        toIds: ev.transferred_to ?? [],
       });
-    } else if (ev.type === 'EXPIRATION') {
-      note = await applySubscriptionExpire({
-        db: c.var.db,
-        userId: userRow.id,
-        // Stale-event guard: an EXPIRATION whose expiry predates the
-        // user's current period end is the OLD plan of an upgrade —
-        // it must not downgrade the newer plan.
-        eventExpirationMs: ev.expiration_at_ms ?? ev.event_timestamp_ms,
-        force: false,
-      });
-    } else if (ev.type === 'CANCELLATION' && ev.cancel_reason === 'CUSTOMER_SUPPORT') {
-      // CUSTOMER_SUPPORT cancellation = Apple/Google issued a REFUND.
-      note = await applyRefundClawback({
-        db: c.var.db,
-        userId: userRow.id,
-        productId: ev.product_id ?? null,
-        environment: ev.environment,
-      });
+      await markProcessed(note);
+      return c.json({ ok: true, applied: true, note });
     }
-    // Other CANCELLATION reasons, BILLING_ISSUE, TRANSFER,
-    // SUBSCRIPTION_PAUSED etc. are recorded but not applied.
+
+    if (!userRow) {
+      if (!isMatchableId) {
+        // Anonymous / non-UUID id — a retry redelivers the same id, so
+        // retrying is futile. Record and close out.
+        await markProcessed('app_user_id is not a matchable internal user id');
+        return c.json({ ok: true, applied: false, reason: 'unmatched_user' });
+      }
+      // Valid UUID with no row (user not provisioned yet). Leave the
+      // event unprocessed and ask RC to retry — provisioning usually
+      // lands within seconds.
+      await c.var.db
+        .update(revenuecatEvents)
+        .set({ processingError: 'user not found (provisioning lag?) — retrying' })
+        .where(eq(revenuecatEvents.id, eventRowId));
+      return c.json({ error: { code: 'user_not_found', message: 'Retry.' } }, 503);
+    }
+
+    const storePlatform = platform as StorePlatform;
+
+    switch (action) {
+      case 'topup':
+        await applyTopupPurchase({
+          db: c.var.db,
+          userId: userRow.id,
+          productId: ev.product_id ?? null,
+          environment: ev.environment,
+          eventId: ev.id,
+        });
+        break;
+      case 'grant':
+        note = await applySubscriptionGrant({
+          db: c.var.db,
+          user: userRow,
+          platform: storePlatform,
+          productId: ev.product_id ?? null,
+          expirationMs: ev.expiration_at_ms ?? null,
+          purchasedAtMs: ev.purchased_at_ms ?? ev.event_timestamp_ms,
+          transactionId: ev.transaction_id ?? null,
+          priceUsd: ev.price ?? null,
+          eventType: ev.type,
+          environment: ev.environment,
+          eventId: ev.id,
+        });
+        break;
+      case 'cancel_scheduled':
+        note = await applyAutoRenewChange({
+          db: c.var.db,
+          userId: userRow.id,
+          // Access runs to the end of the period already paid for.
+          cancelsAt: ev.expiration_at_ms ? new Date(ev.expiration_at_ms) : null,
+          reason: ev.cancel_reason ?? 'UNKNOWN',
+        });
+        break;
+      case 'uncancel':
+        note = await applyAutoRenewChange({ db: c.var.db, userId: userRow.id, cancelsAt: null });
+        break;
+      case 'expire':
+        note = await applySubscriptionExpire({
+          db: c.var.db,
+          userId: userRow.id,
+          // Stale-event guard: an EXPIRATION whose expiry predates the
+          // user's current period end belongs to a period that has since
+          // been replaced, and must not end the newer one.
+          eventExpirationMs: ev.expiration_at_ms ?? ev.event_timestamp_ms,
+          force: false,
+        });
+        break;
+      case 'refund':
+        note = await applyRefundClawback({
+          db: c.var.db,
+          userId: userRow.id,
+          platform: storePlatform,
+          productId: ev.product_id ?? null,
+          environment: ev.environment,
+        });
+        break;
+    }
 
     await markProcessed(note);
     return c.json({ ok: true, applied: true, ...(note ? { note } : {}) });
@@ -380,162 +473,385 @@ async function applyTopupPurchase(args: {
 }
 
 /**
- * Subscription grant (INITIAL / RENEWAL / PRODUCT_CHANGE / UNCANCELLATION).
+ * The plan a store product sells, from the SAME catalogue Stripe reads.
  *
- * The plan row is REQUIRED and must carry a paid entitlement — an
- * unknown product or a misconfigured plan throws (→ RC retry) instead
- * of silently granting Pro, which is how a missing catalog row used to
- * mint free Pro with a zero credit allowance.
+ * `is_active` is deliberately not checked: a product withdrawn from sale
+ * keeps renewing for the people already on it, and those renewals are
+ * paid. Null when the id is not registered for this storefront.
+ */
+async function findStorePlan(db: Db, platform: StorePlatform, productId: string) {
+  for (const candidate of storeProductIdCandidates(productId)) {
+    const product = await db.query.planProducts.findFirst({
+      where: and(eq(planProducts.platform, platform), eq(planProducts.storeProductId, candidate)),
+    });
+    if (!product) continue;
+    const plan = await db.query.plans.findFirst({ where: eq(plans.id, product.planId) });
+    if (!plan) throw new Error(`plan_products row points at a missing plan (${product.planId})`);
+    return plan;
+  }
+  return null;
+}
+
+/**
+ * A payment (INITIAL_PURCHASE / RENEWAL) → the plan's tier and a fresh
+ * period of credits.
  *
- * Bucket update is ONE atomic statement: `subscription_credits` is set
- * absolutely while `credits_balance` is adjusted relative to the SAME
- * row's current values (`- subscription_credits + grant`), so the
- * `users_balance_matches_buckets` CHECK holds even when a generation
- * debit lands concurrently. The old balance for the ledger's reset row
- * comes back via a self-join RETURNING.
+ * The same shape as Stripe's `invoice.paid`, on purpose — one set of
+ * rules for one product:
+ *
+ *   - the plan comes from `plan_products`; an unknown product THROWS, so
+ *     RevenueCat retries and the grant heals the moment the row exists.
+ *     It is never defaulted to some tier.
+ *   - carry-or-wipe is `decideRollover` on the tier of the customer's
+ *     LAST grant in our ledger: an upgrade keeps unspent credits, a
+ *     renewal or a downgrade landing wipes them.
+ *   - close + grant is ONE statement (`rolloverSubscriptionLots`), keyed
+ *     on the store's transaction id, so a redelivery — or a second event
+ *     describing the same payment — changes nothing.
  */
 async function applySubscriptionGrant(args: {
-  db: AppEnv['Variables']['db'];
-  userId: string;
+  db: Db;
+  user: typeof users.$inferSelect;
+  platform: StorePlatform;
   productId: string | null;
   expirationMs: number | null;
-  environment: 'SANDBOX' | 'PRODUCTION' | undefined;
+  purchasedAtMs: number;
+  transactionId: string | null;
+  priceUsd: number | null;
+  eventType: string;
+  environment: RcEnvironment;
   eventId: string;
 }): Promise<string | undefined> {
-  const { db, userId, productId, expirationMs, environment, eventId } = args;
+  const { db, user, platform, productId, expirationMs, environment } = args;
+  const userId = user.id;
 
   if (!productId) throw new Error('subscription event without product_id');
 
-  const plan = await db.query.subscriptionPlans.findFirst({
-    where: eq(subscriptionPlans.storeProductId, productId),
-  });
+  const plan = await findStorePlan(db, platform, productId);
   if (!plan) {
     throw new Error(
-      `unknown subscription productId='${productId}' — register it in /admin/credits/subscriptions`,
+      `unknown ${platform} product '${productId}' — link it in plan_products before this can grant`,
     );
   }
-  if (plan.entitlement === 'free' || plan.entitlement === 'admin') {
-    throw new Error(
-      `plan '${productId}' has non-paid entitlement '${plan.entitlement}' — fix the catalog row`,
-    );
-  }
+  const tier = plan.tier as UserEntitlement;
+  const interval = plan.interval as PlanInterval;
 
   // Stale-event guard: a delayed grant whose period already ended must not
   // re-upgrade an expired user (the twin of the EXPIRATION guard).
   if (expirationMs !== null && expirationMs <= Date.now()) {
     return 'skipped_stale_grant (period already over)';
   }
-
   const periodEnd = expirationMs ? new Date(expirationMs) : null;
 
-  // Use-it-or-lose-it: the previous period's unspent allowance is
-  // forfeited before the new one is issued.
-  const forfeited = await closeSubscriptionLots(
-    db,
+  // The tier of the customer's most recent subscription grant, from our
+  // own ledger — the same source the Stripe path uses.
+  const prev = await db.execute<{ tier: string | null }>(sql`
+    SELECT metadata->>'tier' AS tier
+    FROM credit_ledger
+    WHERE user_id = ${userId}::uuid AND reason = 'subscription_grant'
+    ORDER BY created_at DESC
+    LIMIT 1
+  `);
+  const prevRows = Array.isArray(prev) ? prev : ((prev as { rows?: unknown[] }).rows ?? []);
+  const previousTier = ((prevRows[0] as { tier?: string | null } | undefined)?.tier ??
+    null) as UserEntitlement | null;
+
+  const decision = decideRollover(previousTier, tier);
+  const sourceRef = storeGrantRef(args.transactionId, args.eventId);
+  const env = environment ?? 'PRODUCTION';
+
+  // Credits FIRST, then the user row — the order the Stripe path uses,
+  // for the same reason: a retry after a half-failure finds the lot
+  // already issued and only has the row left to finish.
+  const rolled = await rolloverSubscriptionLots(db, {
     userId,
-    `RC subscription reset ${productId} ${environment ?? 'PRODUCTION'}`.slice(0, 200),
-  );
+    allowance: plan.creditsPerPeriod,
+    carry: decision === 'carry',
+    expiresAt: subscriptionLotExpiry(interval, periodEnd),
+    sourcePlatform: environment === 'SANDBOX' ? 'sandbox' : platform,
+    sourceRef,
+    note: `${platform} ${plan.tier}/${plan.interval}${environment === 'SANDBOX' ? ' (sandbox)' : ''}`,
+    metadata: {
+      storeProductId: productId,
+      tier: plan.tier,
+      interval: plan.interval,
+      transactionId: args.transactionId,
+      rcEventId: args.eventId,
+      rcEventType: args.eventType,
+      environment: env,
+      allowance: plan.creditsPerPeriod,
+      previousTier,
+      decision,
+    },
+  });
+
+  // Someone who already pays on the web and then buys in the app is now
+  // paying twice. Neither store can see the other, so the app hides the
+  // buy buttons — this is the trace for when that was not enough. The
+  // purchase is honoured (it is paid); the note is for whoever has to
+  // refund one of the two.
+  const alsoOnStripe = user.subscriptionPlatform === 'stripe' && user.entitlement !== 'free';
 
   await db
     .update(users)
     .set({
-      entitlement: plan.entitlement,
+      entitlement: tier as typeof users.$inferSelect.entitlement,
+      subscriptionPlatform: platform,
+      subscriptionProductId: productId,
       subscriptionRenewsAt: periodEnd,
       subscriptionExpiresAt: periodEnd,
+      // A payment means auto-renew is on; any booked end date is void.
+      subscriptionCancelsAt: null,
     })
     .where(eq(users.id, userId));
 
-  // The new period's credits, expiring when the period does — which is
-  // what puts them first in the spend order.
-  await grantCredits(db, {
-    userId,
-    class: 'subscription',
-    kind: 'subscription',
-    amount: plan.creditsPerPeriod,
-    expiresAt: periodEnd,
-    reason: 'subscription_grant',
-    sourcePlatform: environment === 'SANDBOX' ? 'sandbox' : 'app_store',
-    sourceRef: eventId,
-    note: `RC ${productId} ${environment ?? 'PRODUCTION'}`.slice(0, 200),
-    metadata: {
-      storeProductId: productId,
-      creditsPerPeriod: plan.creditsPerPeriod,
-      environment: environment ?? 'PRODUCTION',
-    },
-  });
-
-  // Back in good standing — restart any top-up clock frozen by a lapse.
   const resumed = await resumeTopupClocks(db, userId);
 
+  // Cash, for the dashboard — real money only, once per transaction.
+  // Best-effort by contract: the grant has happened, and a bookkeeping
+  // failure must not make RevenueCat retry a paid, granted event.
+  const cents = storeCashCents(environment, args.priceUsd);
+  if (cents !== null && rolled) {
+    try {
+      await db
+        .insert(payments)
+        .values({
+          userId,
+          platform,
+          kind: 'subscription',
+          externalId: sourceRef,
+          paymentIntentId: null,
+          amountCents: cents,
+          currency: 'usd',
+          creditsGranted: rolled.granted,
+          productRef: productId,
+          occurredAt: new Date(args.purchasedAtMs),
+        })
+        .onConflictDoNothing({ target: [payments.platform, payments.externalId] });
+    } catch (err) {
+      console.error('[rc webhook] recordPayment failed', { sourceRef, err: String(err) });
+    }
+  }
+
   const notes: string[] = [];
-  if (forfeited > 0) notes.push(`forfeited ${forfeited} unspent`);
+  if (!rolled) notes.push(`already granted for ${sourceRef} (replay)`);
+  else {
+    notes.push(`granted ${rolled.granted} (${plan.tier}, ${decision})`);
+    if (rolled.carried > 0) notes.push(`carried ${rolled.carried} forward`);
+    if (rolled.forfeited > 0) notes.push(`forfeited ${rolled.forfeited} unspent`);
+  }
   if (resumed > 0) notes.push(`resumed ${resumed} topup clock(s)`);
-  return notes.length > 0 ? notes.join('; ') : undefined;
+  if (alsoOnStripe) notes.push('WARNING: user also holds a Stripe subscription — paying twice');
+  return notes.join('; ');
 }
 
 /**
- * EXPIRATION → flip entitlement to 'free' and zero out subscription_credits.
+ * Auto-renew switched off (`cancelsAt` set) or back on (`cancelsAt` null).
  *
- * Atomic single statement (same self-join pattern as the grant) plus a
- * monotonicity guard: the UPDATE only fires when the event's expiry is
- * at or after the user's current `subscription_expires_at`. In the
- * upgrade race (old plan's EXPIRATION arriving after the new plan's
- * PRODUCT_CHANGE), the user's period end is already later than the old
- * plan's expiry → 0 rows → skip, and the paying customer keeps Pro.
+ * Only a date moves. Access, tier and credits are untouched in both
+ * directions: a cancelled subscriber keeps what they paid for until the
+ * period ends (EXPIRATION does the rest), and switching auto-renew back
+ * on is not a payment.
  *
- * `force` (refund path) drops the guard — a refunded subscription is
- * revoked immediately regardless of period end.
+ * Applies only to a STORE subscription — the event must never write an
+ * end date onto a Stripe subscription or a comp.
+ */
+async function applyAutoRenewChange(args: {
+  db: Db;
+  userId: string;
+  cancelsAt: Date | null;
+  reason?: string;
+}): Promise<string> {
+  const { db, userId, cancelsAt } = args;
+  const result = await db.execute<{ id: string }>(sql`
+    UPDATE users SET subscription_cancels_at = ${cancelsAt ? cancelsAt.toISOString() : null}::timestamptz
+    WHERE users.id = ${userId}::uuid
+      AND users.subscription_platform IN ('app_store', 'play_store')
+    RETURNING users.id
+  `);
+  const rows = Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? []);
+  if (rows.length === 0) return 'skipped (no store subscription on this account)';
+  return cancelsAt
+    ? `auto-renew off (${args.reason ?? 'UNKNOWN'}) — access ends ${cancelsAt.toISOString()}`
+    : 'auto-renew back on — no charge, no credits';
+}
+
+/**
+ * EXPIRATION → back to free, the period's unspent allowance forfeited,
+ * top-up clocks paused.
+ *
+ * One guarded statement decides whether this event may end anything:
+ *
+ *   - STORE subscriptions only. Without this an Apple expiry could strip
+ *     a customer who has since subscribed on the web, or a comp.
+ *   - Monotonic: it fires only when the event's expiry is at or after the
+ *     user's current `subscription_expires_at`. An EXPIRATION for a period
+ *     that has already been replaced (an upgrade, a late delivery after a
+ *     renewal) matches 0 rows and the paying customer keeps their plan.
+ *
+ * `force` (refund path) drops the monotonic guard — a refunded
+ * subscription is revoked immediately regardless of period end.
  *
  * `topup_credits` is intentionally preserved: unspendable while free,
  * available again on resubscribe.
  */
 async function applySubscriptionExpire(args: {
-  db: AppEnv['Variables']['db'];
+  db: Db;
   userId: string;
   eventExpirationMs: number;
   force: boolean;
-}): Promise<string | undefined> {
+}): Promise<string> {
+  return (await endStoreSubscription(args)).note;
+}
+
+async function endStoreSubscription(args: {
+  db: Db;
+  userId: string;
+  eventExpirationMs: number;
+  force: boolean;
+  /** Ledger note for the forfeited allowance; defaults by `force`. */
+  reason?: string;
+}): Promise<{ ended: boolean; forfeited: number; note: string }> {
   const { db, userId, eventExpirationMs, force } = args;
 
-  // Monotonicity guard: an EXPIRATION whose expiry predates the user's
-  // current period end is the OLD plan of an upgrade and must not
-  // downgrade the newer one. `force` (refund) drops the guard.
   const guard = force
     ? sql``
-    : sql`AND (users.subscription_expires_at IS NULL OR users.subscription_expires_at <= ${new Date(eventExpirationMs)})`;
+    : sql`AND (users.subscription_expires_at IS NULL OR users.subscription_expires_at <= ${new Date(eventExpirationMs).toISOString()}::timestamptz)`;
 
   const result = await db.execute<{ id: string }>(sql`
     UPDATE users SET
       entitlement = 'free',
+      subscription_platform = NULL,
+      subscription_product_id = NULL,
       subscription_renews_at = NULL,
-      subscription_expires_at = NULL
+      subscription_expires_at = NULL,
+      subscription_cancels_at = NULL
     WHERE users.id = ${userId}::uuid
-      AND users.entitlement <> 'admin'
+      AND users.entitlement NOT IN ('free', 'admin')
+      AND users.subscription_platform IN ('app_store', 'play_store')
       ${guard}
     RETURNING users.id
   `);
   const rows = Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? []);
   if (rows.length === 0) {
-    return 'skipped_superseded (a newer subscription period is active)';
+    return {
+      ended: false,
+      forfeited: 0,
+      note: 'skipped (no store subscription to end, or a newer period is active)',
+    };
   }
 
   // The period's unspent allowance is forfeited.
   const forfeited = await closeSubscriptionLots(
     db,
     userId,
-    force ? 'RC subscription refunded' : 'RC subscription expired',
+    args.reason ?? (force ? 'Store subscription refunded' : 'Store subscription expired'),
   );
 
-  // Top-ups survive but become unspendable, so their 12-month clock is
-  // frozen rather than burning time the user cannot use. This is the whole
-  // point of the pausing model — without it, cancelling for six months
-  // would silently eat half the life of a pack they paid for.
+  // Top-ups survive but become unspendable, so their clock is frozen
+  // rather than burning time the user cannot use.
   const paused = await pauseTopupClocks(db, userId);
 
-  const notes: string[] = [];
+  const notes: string[] = [force ? 'subscription revoked' : 'subscription ended'];
   if (forfeited > 0) notes.push(`forfeited ${forfeited} unspent`);
   if (paused > 0) notes.push(`paused ${paused} topup clock(s)`);
-  return notes.length > 0 ? notes.join('; ') : undefined;
+  return { ended: true, forfeited, note: notes.join('; ') };
+}
+
+/**
+ * TRANSFER → the store account's purchases now belong to another of our
+ * users (same Apple ID, a different Clickefy account; RevenueCat's
+ * "Transfer to new App User ID" behaviour).
+ *
+ * The subscription moves whole: tier, dates, and whatever is LEFT of the
+ * period's allowance. Never a fresh allowance — that would let one
+ * payment be collected twice by signing in and out — and never more than
+ * the losing account actually gave up: it is ended FIRST, and the exact
+ * amount its closed lots held is what the receiving account is granted.
+ *
+ * The price of that ordering: if the second half fails, the retry finds
+ * nothing left to move and the receiving account waits for its next
+ * renewal (addressed to it, granting normally). Losing a little in a
+ * rare double failure is the right side to err on; minting is not.
+ */
+async function applyTransfer(args: {
+  db: Db;
+  eventId: string;
+  environment: RcEnvironment;
+  fromIds: string[];
+  toIds: string[];
+}): Promise<string> {
+  const { db } = args;
+  const fromIds = args.fromIds.filter((id) => UUID_RE.test(id));
+  const toIds = args.toIds.filter((id) => UUID_RE.test(id));
+  if (fromIds.length === 0) return 'transfer recorded — no internal user on the losing side';
+
+  const fromRows = await db.query.users.findMany({ where: inArray(users.id, fromIds) });
+  const source = fromRows.find(
+    (u) => isStorePlatform(u.subscriptionPlatform) && u.entitlement !== 'free' && u.entitlement !== 'admin',
+  );
+  if (!source) return 'transfer recorded — losing side holds no store subscription';
+
+  const moved = {
+    entitlement: source.entitlement,
+    subscriptionPlatform: source.subscriptionPlatform,
+    subscriptionProductId: source.subscriptionProductId,
+    subscriptionRenewsAt: source.subscriptionRenewsAt,
+    subscriptionExpiresAt: source.subscriptionExpiresAt,
+    subscriptionCancelsAt: source.subscriptionCancelsAt,
+  };
+
+  const ended = await endStoreSubscription({
+    db,
+    userId: source.id,
+    eventExpirationMs: Date.now(),
+    force: true,
+    reason: 'Store subscription transferred to another account',
+  });
+  if (!ended.ended) return `transfer recorded — ${ended.note}`;
+
+  const notes = [`moved ${moved.entitlement} off ${source.id}`];
+
+  const target = toIds.length
+    ? (await db.query.users.findMany({ where: inArray(users.id, toIds) })).find(
+        // Never overwrite a plan the receiving account already pays for,
+        // and never touch staff.
+        (u) => u.entitlement === 'free',
+      )
+    : undefined;
+  if (!target) {
+    notes.push(`forfeited ${ended.forfeited} unspent — receiving side is not a free internal account`);
+    return notes.join('; ');
+  }
+
+  await db.update(users).set(moved).where(eq(users.id, target.id));
+
+  const lotEnd = moved.subscriptionExpiresAt;
+  if (ended.forfeited > 0 && lotEnd && lotEnd.getTime() > Date.now()) {
+    await rolloverSubscriptionLots(db, {
+      userId: target.id,
+      allowance: ended.forfeited,
+      carry: false,
+      expiresAt: lotEnd,
+      sourcePlatform: args.environment === 'SANDBOX' ? 'sandbox' : (moved.subscriptionPlatform as string),
+      sourceRef: `rc_transfer:${args.eventId}`,
+      note: `${moved.subscriptionPlatform} ${moved.entitlement} transferred from another account`,
+      metadata: {
+        // The tier is what the next RENEWAL compares against.
+        tier: moved.entitlement,
+        storeProductId: moved.subscriptionProductId,
+        transferredFrom: source.id,
+        rcEventId: args.eventId,
+        environment: args.environment ?? 'PRODUCTION',
+        decision: 'transfer',
+      },
+    });
+    notes.push(`onto ${target.id} with the ${ended.forfeited} unspent credits`);
+  } else {
+    notes.push(`onto ${target.id} — nothing unspent to move`);
+  }
+  await resumeTopupClocks(db, target.id);
+  return notes.join('; ');
 }
 
 /**
@@ -545,17 +861,18 @@ async function applySubscriptionExpire(args: {
  *                  bucket, clamped at the current topup balance (never
  *                  drives a bucket negative; if they already spent the
  *                  credits, we absorb the difference).
- *   Subscription → revoke Pro immediately (forced expire).
+ *   Subscription → revoke the plan immediately (forced expire).
  *
  * Unknown product → throw → RC retries until the catalog row exists.
  */
 async function applyRefundClawback(args: {
-  db: AppEnv['Variables']['db'];
+  db: Db;
   userId: string;
+  platform: StorePlatform;
   productId: string | null;
-  environment: 'SANDBOX' | 'PRODUCTION' | undefined;
+  environment: RcEnvironment;
 }): Promise<string | undefined> {
-  const { db, userId, productId, environment } = args;
+  const { db, userId, platform, productId, environment } = args;
   if (!productId) throw new Error('CUSTOMER_SUPPORT cancellation without product_id');
 
   const pack = await db.query.creditPacks.findFirst({
@@ -584,18 +901,16 @@ async function applyRefundClawback(args: {
     return `refund_clawback (${clawed} of ${grant} credits reclaimed)`;
   }
 
-  const plan = await db.query.subscriptionPlans.findFirst({
-    where: eq(subscriptionPlans.storeProductId, productId),
-  });
+  const plan = await findStorePlan(db, platform, productId);
   if (plan) {
-    await applySubscriptionExpire({
+    const ended = await applySubscriptionExpire({
       db,
       userId,
       eventExpirationMs: Date.now(),
       force: true,
     });
-    return 'refund_expire (subscription revoked)';
+    return `refund: ${ended}`;
   }
 
-  throw new Error(`refund for unknown productId='${productId}' — register it in /admin/credits`);
+  throw new Error(`refund for unknown ${platform} product '${productId}' — register it in plan_products`);
 }

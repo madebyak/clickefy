@@ -181,7 +181,7 @@ const PRIVACY: LegalDoc = {
       heading: '5. How long we keep it',
       paragraphs: [
         'Active accounts: as long as you keep your account.',
-        'Deleted accounts: PII is anonymised and the prompts you wrote are erased immediately; a plan bought on our website is cancelled at the same moment (a plan bought through Apple or Google must be cancelled with them); uploaded files and generation outputs are purged from active systems within 30 days of deletion, and from backups within 90 days. We retain anonymised aggregate analytics indefinitely.',
+        'Deleted accounts: your account is closed immediately \u2014 you can no longer sign in, and a plan bought on our website is cancelled at the same moment (a plan bought through Apple or Google must be cancelled with them). We keep the account\u2019s data for 21 days, accessible only to our staff, so that misuse of the service can be investigated. After those 21 days your personal details are anonymised, the prompts you wrote are erased, and your uploaded files and generation outputs are deleted from active systems; backups are cleared within 90 days. We retain anonymised aggregate analytics indefinitely.',
         'Reports of harmful content and the moderation decisions on them are retained for 1 year for safety and audit purposes.',
       ],
     },

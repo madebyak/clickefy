@@ -22,6 +22,7 @@ import { creditLedger, grantPolicies, users } from '@clickfy/db';
 
 import type { AppEnv } from '../../types';
 import { grantCredits } from '../../lib/credit-grants';
+import { cancelWebSubscription, retentionEndsAt, silenceDevices } from '../../lib/account-deletion';
 import { resolveOrLinkUser } from '../../lib/provision-user';
 
 export const clerkWebhookRoute = new Hono<AppEnv>();
@@ -192,39 +193,46 @@ clerkWebhookRoute.post('/', async (c) => {
   }
 
   if (event.type === 'user.deleted') {
-    // Soft-delete: keep the row for ledger integrity, mark for purge.
+    // The Clerk identity is gone. Usually that is OUR doing — the last
+    // step of `DELETE /v1/users/me` — and the row is already closed with
+    // its retention date set: leave it exactly as it is. Re-stamping
+    // would restart the clock, and scrubbing here would erase, minutes
+    // after deletion, the data that is kept for `ACCOUNT_RETENTION_DAYS`
+    // so misuse can be looked into (see `lib/account-deletion.ts`).
     //
-    // Mirror the PII scrub the in-app delete handler does
-    // (`DELETE /v1/users/me` in `routes/users.ts`). Two reasons:
-    //   1. Email: even with the partial unique index from migration
-    //      0016, scrubbing on delete keeps PII out of the row sooner
-    //      and matches GDPR "minimisation" expectations.
-    //   2. Name + avatar: identity fields shouldn't outlive the
-    //      account on either delete path.
+    // When the user was removed in Clerk directly (dashboard, or Clerk's
+    // own account UI), this is the only notice we get: close the account
+    // here on the same terms.
     //
-    // Idempotent — Clerk retries this webhook on a backoff schedule;
-    // a row that's already deleted just gets the same scrambled
-    // values written back.
-    //
-    // We look up the row by clerk_user_id first to get our internal
-    // UUID for the anonymised email — this matches the format the
-    // in-app handler uses (`deleted-<userId>@anonymized.invalid`).
-    const purgeAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
-    const existingRow = await c.var.db.query.users.findFirst({
+    // Idempotent — Clerk retries this webhook on a backoff schedule.
+    const row = await c.var.db.query.users.findFirst({
       where: eq(users.clerkUserId, data.id),
-      columns: { id: true },
+      columns: { id: true, isDeleted: true, stripeCustomerId: true, subscriptionPlatform: true },
     });
-    if (existingRow) {
+    if (!row) return c.json({ ok: true });
+
+    if (!row.isDeleted) {
       await c.var.db
         .update(users)
-        .set({
-          isDeleted: true,
-          purgeAssetsAt: purgeAt,
-          email: `deleted-${existingRow.id}@anonymized.invalid`,
-          name: null,
-          avatarUrl: null,
-        })
-        .where(eq(users.id, existingRow.id));
+        .set({ isDeleted: true, purgeAssetsAt: retentionEndsAt() })
+        .where(eq(users.id, row.id));
+      try {
+        await silenceDevices(c.var.db, row.id);
+      } catch (err) {
+        console.error('[clerk.user.deleted] silenceDevices failed:', err);
+      }
+    }
+
+    // Stripe must not go on charging an account nobody can sign in to.
+    // After an in-app delete this finds nothing left to cancel. A Stripe
+    // failure answers 500 so Clerk delivers again and the cancel is
+    // retried — the row is already closed either way.
+    const web = await cancelWebSubscription(c.env, c.var.db, row);
+    if (web.status === 'failed' && web.reason !== 'stripe_not_configured') {
+      return c.json(
+        { error: { code: 'subscription_cancel_failed', message: 'Stripe cancel failed; retry.' } },
+        500,
+      );
     }
     return c.json({ ok: true });
   }

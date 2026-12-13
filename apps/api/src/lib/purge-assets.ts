@@ -1,7 +1,10 @@
 /**
- * Retention purge — deletes the R2 assets of soft-deleted users once their
- * 30-day grace window has passed. Runs from the Worker's `scheduled`
- * (cron) handler.
+ * Retention sweep — cleans a soft-deleted account once its retention
+ * window has passed (21 days for a self-deleted account, see
+ * `ACCOUNT_RETENTION_DAYS`; 60 for one an admin deleted): deletes its R2
+ * assets, then anonymises the identity and blanks the prompts
+ * (`scrubDeletedAccount`). Until that moment nothing of the account is
+ * erased. Runs from the Worker's `scheduled` (cron) handler.
  *
  * SAFETY (this touches production storage, so the guarantees matter):
  *   - We ONLY select rows where `is_deleted = true AND purge_assets_at <=
@@ -31,6 +34,7 @@ import { and, eq, isNotNull, lte } from 'drizzle-orm';
 import { createDb, jobs, users } from '@clickfy/db';
 
 import type { Bindings } from '../types';
+import { scrubDeletedAccount } from './account-deletion';
 
 /** Max users processed per cron tick — keeps well under the CPU budget. */
 const BATCH_USERS = 25;
@@ -90,6 +94,10 @@ export async function purgeDeletedUserAssets(
       for (const j of userJobs) {
         objectsDeleted += await deletePrefix(env.OUTPUTS, `jobs/${j.id}/`);
       }
+
+      // Files gone — now who it was and what they wrote. Before the
+      // marker is cleared, so a failure here is retried too.
+      await scrubDeletedAccount(db, id);
 
       // Mark complete so we never reprocess (row stays soft-deleted).
       await db.update(users).set({ purgeAssetsAt: null }).where(eq(users.id, id));

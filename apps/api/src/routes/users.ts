@@ -24,7 +24,6 @@ import { z } from 'zod';
 import {
   withPreferenceDefaults,
   type MeResponse,
-  DEFAULT_USER_PREFERENCES,
   type UserPreferences,
   applyAiConsentPatch,
 } from '@clickfy/types';
@@ -33,7 +32,7 @@ import { users } from '@clickfy/db';
 import type { AppEnv } from '../types';
 import { withAuth, withCurrentUser } from '../middleware/with-auth';
 import { byClerkUserId, withRateLimit } from '../middleware/with-rate-limit';
-import { cancelWebSubscription, eraseUserText } from '../lib/account-deletion';
+import { cancelWebSubscription, retentionEndsAt, silenceDevices } from '../lib/account-deletion';
 
 export const usersRoute = new Hono<AppEnv>();
 
@@ -328,9 +327,11 @@ usersRoute.post(
 //   0. Cancel a web (Stripe) subscription. If that fails, stop: nothing
 //      is deleted. See `lib/account-deletion.ts`.
 //
-//   1. Soft-delete in Neon. `is_deleted = true`, PII scrubbed (email
-//      anonymised, name/avatar nulled, preferences reset), and the text
-//      the user wrote — prompts, notes, project names — blanked.
+//   1. Close the account in Neon: `is_deleted = true`, devices silenced.
+//      NOTHING is erased yet — the data is kept for
+//      `ACCOUNT_RETENTION_DAYS`, for staff only, so misuse cannot be
+//      wiped by deleting the account. The retention sweep then deletes
+//      the files, anonymises the identity and blanks the prompts.
 //      Historical FKs (jobs, credit_ledger, admin_audit_log) are
 //      preserved so ledger integrity isn't broken.
 //
@@ -367,7 +368,7 @@ usersRoute.delete(
   withCurrentUser(),
   async (c) => {
     const current = c.var.user!;
-    const purgeAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const purgeAt = retentionEndsAt();
 
     // 0. Stop the billing FIRST. A web subscription that outlives its
     //    account charges someone who can no longer sign in to stop it, so
@@ -388,30 +389,21 @@ usersRoute.delete(
       );
     }
 
-    // Email is `unique not null` in the schema, so we can't just null
-    // it. We anonymise to a non-routable .invalid TLD scoped by user id
-    // — guarantees uniqueness, signals intent in logs, and the RFC
-    // 2606 reserved TLD ensures no real address ever collides.
+    // The account stops here; its data does not go yet. The email can
+    // stay on the row: uniqueness is enforced among LIVE users only
+    // (`users_email_active_unique_idx`), so the same address can sign up
+    // again tomorrow and gets a fresh account.
     await c.var.db
       .update(users)
-      .set({
-        isDeleted: true,
-        purgeAssetsAt: purgeAt,
-        email: `deleted-${current.id}@anonymized.invalid`,
-        name: null,
-        avatarUrl: null,
-        // Includes the AI data-sharing consent: it ends with the account.
-        preferences: DEFAULT_USER_PREFERENCES,
-      })
+      .set({ isDeleted: true, purgeAssetsAt: purgeAt })
       .where(eq(users.id, current.id));
 
-    // The text they typed goes now, not with the 30-day file purge. Not
-    // allowed to fail the request: the account IS deleted at this point,
-    // and the purge cron is the backstop for anything left behind.
+    // Not allowed to fail the request: the account IS closed at this
+    // point, and a muted phone is housekeeping.
     try {
-      await eraseUserText(c.var.db, current.id);
+      await silenceDevices(c.var.db, current.id);
     } catch (err) {
-      console.error('[users.delete] eraseUserText failed:', err);
+      console.error('[users.delete] silenceDevices failed:', err);
     }
 
     if (c.env.CLERK_SECRET_KEY) {

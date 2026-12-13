@@ -77,7 +77,7 @@ export default async function AccountDeletionPage({
               <Step n={3}>
                 Tap <strong>Account → Delete account</strong>.
               </Step>
-              <Step n={4}>Confirm. Your account is scheduled for deletion immediately.</Step>
+              <Step n={4}>Confirm. Your account is closed immediately.</Step>
             </ol>
           </section>
 
@@ -119,7 +119,7 @@ export default async function AccountDeletionPage({
               <li>Your account and profile (email, display name, avatar).</li>
               <li>Photos and videos you uploaded as inputs.</li>
               <li>Your generation history and generated outputs.</li>
-              <li>The prompts you wrote, erased immediately.</li>
+              <li>The prompts you wrote.</li>
               <li>Your remaining credit balance.</li>
             </ul>
             <p className="mt-3 text-[15px] leading-7 text-foreground/85">
@@ -133,7 +133,13 @@ export default async function AccountDeletionPage({
             <h2 className="text-lg font-semibold">What we keep, and for how long</h2>
             <ul className="mt-3 list-disc space-y-2 ps-5 text-[15px] leading-7 text-foreground/85">
               <li>
-                Personal data is <strong>anonymised immediately</strong> on deletion.
+                Your account is <strong>closed immediately</strong>: you can no longer sign in and
+                nothing more is billed by us.
+              </li>
+              <li>
+                Its data is kept for <strong>21 days</strong>, accessible only to our staff, so
+                that misuse of the service can be investigated. After that your personal details
+                are anonymised and the prompts you wrote are erased.
               </li>
               <li>
                 Uploaded files and generated outputs are purged from active systems{" "}

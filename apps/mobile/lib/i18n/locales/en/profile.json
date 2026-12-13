@@ -74,14 +74,20 @@
   },
   "danger": {
     "title": "Danger zone",
-    "description": "Deleting your account is permanent. Your library, history, and any unused credits are removed and can't be restored.",
+    "description": "Deleting your account is permanent. Your library, history, prompts and any unused credits are removed and can't be restored.",
     "confirmTitle": "Delete your account?",
-    "confirmMessage": "This permanently removes your account, library, and any unused credits. We can't undo this.",
+    "confirmMessage": "This permanently removes your account, library, prompts and any unused credits. We can't undo this.",
     "cancel": "Cancel",
     "delete": "Delete account",
     "deleting": "Deleting…",
     "errorTitle": "Could not delete",
-    "errorMessage": "Check your connection and try again."
+    "errorMessage": "Your account was not deleted. Check your connection and try again.",
+    "confirmWebPlan": "Your plan will be cancelled now and will not renew.",
+    "storeTitle": "Cancel your subscription first",
+    "storeMessage": "Your plan is billed by {{store}}. Deleting your account does not cancel it — {{store}} will keep charging you until you cancel it there. Only you can do that; we can’t do it for you.",
+    "storeManage": "Manage subscription",
+    "storeDeleteAnyway": "Delete account anyway",
+    "errorSubscription": "We couldn’t cancel your plan, so your account was not deleted. Please try again in a moment."
   },
   "edit": {
     "headerTitle": "Edit profile",

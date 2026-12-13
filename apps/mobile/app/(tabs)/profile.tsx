@@ -15,7 +15,7 @@ import {
 } from '@clickfy/ui';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, Linking, ScrollView, View } from 'react-native';
 
 import { AiConsentCard } from '@/components/settings/AiConsentCard';
 import { LanguageSwitcher } from '@/components/settings/LanguageSwitcher';
@@ -42,8 +42,74 @@ export default function ProfileScreen() {
     preferences,
     signOut,
     deleteAccount,
+    meQuery,
   } = useSession();
   const { setNotification } = useNotificationPrefs();
+
+  // ── Delete account ────────────────────────────────────────────────
+  // Where the plan is billed decides what deleting can promise:
+  //   - on the web (Stripe): the server cancels it as part of deleting;
+  //   - in the App Store / Play: only the customer can cancel it, so they
+  //     are told, and offered the store's page, BEFORE the confirmation.
+  //     An account that is gone while Apple keeps charging is the worst
+  //     outcome this screen can produce.
+  const billedBy = meQuery.data?.subscriptionPlatform ?? null;
+  const storeName = billedBy === 'app_store' ? 'Apple' : 'Google Play';
+
+  const runDelete = () => {
+    deleteAccount.mutate(undefined, {
+      onSuccess: () => {
+        router.replace('/(auth)/welcome');
+      },
+      onError: (err) => {
+        const raw = err instanceof Error ? err.message : '';
+        Alert.alert(
+          t('danger.errorTitle'),
+          raw.includes('subscription_cancel_failed')
+            ? t('danger.errorSubscription')
+            : t('danger.errorMessage'),
+        );
+      },
+    });
+  };
+
+  const confirmDelete = () =>
+    Alert.alert(
+      t('danger.confirmTitle'),
+      billedBy === 'stripe'
+        ? `${t('danger.confirmMessage')}\n\n${t('danger.confirmWebPlan')}`
+        : t('danger.confirmMessage'),
+      [
+        { text: t('danger.cancel'), style: 'cancel' },
+        { text: t('danger.delete'), style: 'destructive', onPress: runDelete },
+      ],
+    );
+
+  const onDeletePress = () => {
+    if (billedBy !== 'app_store' && billedBy !== 'play_store') {
+      confirmDelete();
+      return;
+    }
+    Alert.alert(
+      t('danger.storeTitle'),
+      t('danger.storeMessage', { store: storeName }),
+      [
+        {
+          text: t('danger.storeManage'),
+          onPress: () => {
+            // The store that bills it, which is not always this phone's.
+            const url =
+              billedBy === 'app_store'
+                ? 'https://apps.apple.com/account/subscriptions'
+                : 'https://play.google.com/store/account/subscriptions?package=ai.clickefy.app';
+            void Linking.openURL(url).catch(() => {});
+          },
+        },
+        { text: t('danger.storeDeleteAnyway'), style: 'destructive', onPress: confirmDelete },
+        { text: t('danger.cancel'), style: 'cancel' },
+      ],
+    );
+  };
   const { mode, scheme, accentKey, setMode, setAccent, toggleScheme } = useAppearance();
   const session = isAuthed && user ? { user, plan } : null;
 
@@ -369,34 +435,7 @@ export default function ProfileScreen() {
                 {t('danger.description')}
               </Text>
               <Pressable
-                onPress={() =>
-                  Alert.alert(
-                    t('danger.confirmTitle'),
-                    t('danger.confirmMessage'),
-                    [
-                      { text: t('danger.cancel'), style: 'cancel' },
-                      {
-                        text: t('danger.delete'),
-                        style: 'destructive',
-                        onPress: () => {
-                          deleteAccount.mutate(undefined, {
-                            onSuccess: () => {
-                              router.replace('/(auth)/welcome');
-                            },
-                            onError: (err) => {
-                              Alert.alert(
-                                t('danger.errorTitle'),
-                                err instanceof Error
-                                  ? err.message
-                                  : t('danger.errorMessage'),
-                              );
-                            },
-                          });
-                        },
-                      },
-                    ],
-                  )
-                }
+                onPress={onDeletePress}
                 haptic="warning"
                 pressedOpacity={0.9}
                 disabled={deleteAccount.isPending}

@@ -24,6 +24,7 @@ import { z } from 'zod';
 import {
   withPreferenceDefaults,
   type MeResponse,
+  DEFAULT_USER_PREFERENCES,
   type UserPreferences,
   applyAiConsentPatch,
 } from '@clickfy/types';
@@ -32,6 +33,7 @@ import { users } from '@clickfy/db';
 import type { AppEnv } from '../types';
 import { withAuth, withCurrentUser } from '../middleware/with-auth';
 import { byClerkUserId, withRateLimit } from '../middleware/with-rate-limit';
+import { cancelWebSubscription, eraseUserText } from '../lib/account-deletion';
 
 export const usersRoute = new Hono<AppEnv>();
 
@@ -323,8 +325,12 @@ usersRoute.post(
 //
 // What we do here, in order:
 //
-//   1. Soft-delete in Neon FIRST. `is_deleted = true`, PII scrubbed
-//      (email anonymised, name/avatar nulled, preferences reset).
+//   0. Cancel a web (Stripe) subscription. If that fails, stop: nothing
+//      is deleted. See `lib/account-deletion.ts`.
+//
+//   1. Soft-delete in Neon. `is_deleted = true`, PII scrubbed (email
+//      anonymised, name/avatar nulled, preferences reset), and the text
+//      the user wrote — prompts, notes, project names — blanked.
 //      Historical FKs (jobs, credit_ledger, admin_audit_log) are
 //      preserved so ledger integrity isn't broken.
 //
@@ -363,6 +369,25 @@ usersRoute.delete(
     const current = c.var.user!;
     const purgeAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
+    // 0. Stop the billing FIRST. A web subscription that outlives its
+    //    account charges someone who can no longer sign in to stop it, so
+    //    if Stripe cannot be reached nothing is deleted and the user is
+    //    told to try again. (A store subscription is not ours to cancel;
+    //    the app warns about it before asking for confirmation.)
+    const web = await cancelWebSubscription(c.env, c.var.db, current);
+    if (web.status === 'failed') {
+      return c.json(
+        {
+          error: {
+            code: 'subscription_cancel_failed',
+            message:
+              'We could not cancel your subscription, so your account was not deleted. Please try again in a moment.',
+          },
+        },
+        503,
+      );
+    }
+
     // Email is `unique not null` in the schema, so we can't just null
     // it. We anonymise to a non-routable .invalid TLD scoped by user id
     // — guarantees uniqueness, signals intent in logs, and the RFC
@@ -375,8 +400,19 @@ usersRoute.delete(
         email: `deleted-${current.id}@anonymized.invalid`,
         name: null,
         avatarUrl: null,
+        // Includes the AI data-sharing consent: it ends with the account.
+        preferences: DEFAULT_USER_PREFERENCES,
       })
       .where(eq(users.id, current.id));
+
+    // The text they typed goes now, not with the 30-day file purge. Not
+    // allowed to fail the request: the account IS deleted at this point,
+    // and the purge cron is the backstop for anything left behind.
+    try {
+      await eraseUserText(c.var.db, current.id);
+    } catch (err) {
+      console.error('[users.delete] eraseUserText failed:', err);
+    }
 
     if (c.env.CLERK_SECRET_KEY) {
       try {

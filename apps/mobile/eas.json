@@ -40,6 +40,9 @@
       "android": {
         "buildType": "app-bundle"
       },
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      },
       "env": {
         "EXPO_PUBLIC_BUILD_VARIANT": "production",
         "EXPO_PUBLIC_API_URL": "https://api.clickefy.ai",

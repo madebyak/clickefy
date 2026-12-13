@@ -49,6 +49,12 @@ const REFUNDABLE_CODES: ReadonlySet<JobError['code']> = new Set([
   'provider_error',
   'provider_timeout',
   'r2_input_missing',
+  // Our storage failed to hand an attachment to the worker after every
+  // retry. Added 2026-10-29 as a failure code but not here, so the one
+  // job that hit it (4e9495b0…) was charged and never refunded. Any code
+  // the worker can fail with for a reason that is OURS belongs in this
+  // set — a new one is not refundable until it is listed.
+  'input_download_failed',
   'internal_error',
 ]);
 

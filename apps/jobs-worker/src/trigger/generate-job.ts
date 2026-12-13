@@ -1301,6 +1301,7 @@ function providerJobError(err: unknown, stage: number, label?: ContentItemLabell
 const REASON_FOR_CODE: Record<string, JobErrorReason> = {
   provider_timeout: 'provider_timeout',
   r2_input_missing: 'system',
+  input_download_failed: 'system',
   internal_error: 'system',
   unknown_model: 'system',
   template_missing: 'system',

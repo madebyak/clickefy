@@ -941,11 +941,12 @@ export const generateJob = task({
 
       logger.info('generate-job:done', { jobId, durationMs, outputCount: userVisibleKeys.length });
 
-      // Ping the user that the generation is ready. Fire-and-forget —
-      // a push failure must not flip a completed job's status. Done
-      // here (rather than in a trailing cron) so the user sees the
-      // notification within seconds of the last R2 PUT landing.
-      void pushUser({
+      // Ping the user that the generation is ready. Awaited — the run
+      // ending is what cut the request short — but it never throws and
+      // is time-boxed, so a push failure cannot flip a completed job's
+      // status. Done here (rather than in a trailing cron) so the user
+      // sees the notification within seconds of the last R2 PUT landing.
+      await pushUser({
         userId: jobRow.userId,
         title: 'Your creation is ready',
         body:
@@ -1380,7 +1381,7 @@ async function failJob(
   // internal error code, and the deep-link sends them to the result
   // screen where they can hit "Try again".
   if (row?.userId) {
-    void pushUser({
+    await pushUser({
       userId: row.userId,
       title: 'Generation didn’t complete',
       body: refunded

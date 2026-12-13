@@ -6,9 +6,14 @@
  * and lets the Worker resolve tokens + handle DeviceNotRegistered.
  *
  * Auth: the same `INTERNAL_API_SECRET` we use for /v1/outputs/internal.
- * Fire-and-forget: failures are logged but do not block the calling
- * task from marking its job complete — a missed push is materially
- * less bad than a refund-loop on a job that's already done.
+ *
+ * Never throws, and never takes longer than `PUSH_TIMEOUT_MS`: a missed
+ * push is materially less bad than a refund-loop on a job that's already
+ * done. But callers MUST `await` it. Until 2026-12-13 they did not
+ * (`void pushUser(...)` as the task's last act): the run ended, its
+ * connection closed, and the Worker cancelled the request ~70 ms in —
+ * after writing the inbox row, before reaching Expo. Every job push
+ * was lost that way.
  */
 
 import { logger } from '@trigger.dev/sdk';
@@ -22,9 +27,13 @@ export interface PushUserArgs {
   data?: Record<string, unknown>;
 }
 
+/** The Worker answers in well under a second; this only bounds a hang. */
+const PUSH_TIMEOUT_MS = 10_000;
+
 export async function pushUser(args: PushUserArgs): Promise<void> {
   try {
     const res = await fetch(`${env.WORKER_API_URL}/v1/internal/push/user`, {
+      signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -42,6 +51,9 @@ export async function pushUser(args: PushUserArgs): Promise<void> {
       });
       return;
     }
+    // Read the answer to the end: the Worker has finished by then.
+    const answer = await res.text().catch(() => '');
+    logger.info('push-user-sent', { userId: args.userId, answer: answer.slice(0, 200) });
   } catch (err) {
     logger.warn('push-user-threw', {
       userId: args.userId,

@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OtpInput } from '@/components/auth/OtpInput';
 import { Icon } from '@/components/ui/Icon';
 import { tap } from '@/lib/haptics';
+import { beginSecondFactor, paramToStep, type SignInStep } from '@/lib/sign-in-steps';
 
 /** How long to wait before the user can resend a code, in seconds. */
 const RESEND_COOLDOWN_SEC = 30;
@@ -53,6 +54,11 @@ export default function VerifyScreen() {
   const flow: Flow = raw.flow === 'sign-up' ? 'sign-up' : 'sign-in';
   const isLoaded = flow === 'sign-up' ? signUpLoaded : signInLoaded;
   const hasChallenge = !!email;
+
+  // Which code is being collected. Starts from the route (the password
+  // screen may already have begun a second step) and can advance in
+  // place when an emailed sign-in code turns out not to be the end.
+  const [step, setStep] = useState<SignInStep>(() => paramToStep(raw.factor));
 
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -116,15 +122,33 @@ export default function VerifyScreen() {
           }
         } else {
           if (!signIn) throw new Error('Sign-in not ready');
-          const result = await signIn.attemptFirstFactor({
-            strategy: 'email_code',
-            code: value,
-          });
+          const result =
+            step === 'first'
+              ? await signIn.attemptFirstFactor({ strategy: 'email_code', code: value })
+              : await signIn.attemptSecondFactor({
+                  strategy: step === 'second_totp' ? 'totp' : 'email_code',
+                  code: value,
+                });
+          // The emailed code was right, and the account also has
+          // two-factor on: collect that code here rather than stopping.
+          const nextStep =
+            result.status === 'needs_second_factor' && step === 'first'
+              ? await beginSecondFactor(signIn)
+              : null;
           if (result.status === 'complete') {
             failedAttempts.current = 0;
             await setSignInActive({ session: result.createdSessionId });
             tap('success');
             router.replace('/(auth)/paywall');
+          } else if (nextStep) {
+            failedAttempts.current = 0;
+            setStep(nextStep);
+            setCode('');
+            setResendCountdown(RESEND_COOLDOWN_SEC);
+            setSubmitting(false);
+            submitInFlight.current = false;
+          } else if (result.status === 'needs_new_password') {
+            router.replace({ pathname: '/(auth)/forgot-password', params: { email } });
           } else {
             console.warn('[verify] sign-in not complete', {
               status: result.status,
@@ -133,9 +157,7 @@ export default function VerifyScreen() {
               level: 'warning',
               extra: { status: result.status },
             });
-            setError(
-              t('verify.errors.signInIncomplete', { status: result.status }),
-            );
+            setError(t('verify.errors.signInIncomplete'));
             setSubmitting(false);
             submitInFlight.current = false;
           }
@@ -210,7 +232,7 @@ export default function VerifyScreen() {
         submitInFlight.current = false;
       }
     },
-    [flow, isLoaded, locked, router, setSignInActive, setSignUpActive, signIn, signUp, t],
+    [email, flow, isLoaded, locked, router, setSignInActive, setSignUpActive, signIn, signUp, step, t],
   );
 
   const handleResend = async () => {
@@ -224,14 +246,19 @@ export default function VerifyScreen() {
         await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
       } else {
         if (!signIn) throw new Error('Sign-in not ready');
-        const factor = signIn.supportedFirstFactors?.find(
-          (f) => f.strategy === 'email_code',
-        );
-        if (!factor) throw new Error('email_code factor unavailable');
-        await signIn.prepareFirstFactor({
-          strategy: 'email_code',
-          emailAddressId: (factor as { emailAddressId: string }).emailAddressId,
-        });
+        if (step === 'second_email') {
+          const again = await beginSecondFactor(signIn);
+          if (again !== 'second_email') throw new Error('email_code second factor unavailable');
+        } else {
+          const factor = signIn.supportedFirstFactors?.find(
+            (f) => f.strategy === 'email_code',
+          );
+          if (!factor) throw new Error('email_code factor unavailable');
+          await signIn.prepareFirstFactor({
+            strategy: 'email_code',
+            emailAddressId: (factor as { emailAddressId: string }).emailAddressId,
+          });
+        }
       }
       tap('light');
       failedAttempts.current = 0;
@@ -323,15 +350,25 @@ export default function VerifyScreen() {
       <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: 16, gap: 32 }}>
         <Stack gap="sm">
           <Text variant="title" color="ink" style={{ fontSize: 30, lineHeight: 34, letterSpacing: -0.8 }}>
-            {t('verify.title')}
+            {step === 'second_totp'
+              ? t('verify.totp.title')
+              : step === 'second_email'
+                ? t('verify.second.title')
+                : t('verify.title')}
           </Text>
-          <Text variant="body" color="inkMuted" style={{ lineHeight: 22 }}>
-            {t('verify.sentPrefix')}
-            <Text variant="body" color="ink" weight="700">
-              {email}
+          {step === 'second_totp' ? (
+            <Text variant="body" color="inkMuted" style={{ lineHeight: 22 }}>
+              {t('verify.totp.body')}
             </Text>
-            {t('verify.sentSuffix')}
-          </Text>
+          ) : (
+            <Text variant="body" color="inkMuted" style={{ lineHeight: 22 }}>
+              {step === 'second_email' ? t('verify.second.sentPrefix') : t('verify.sentPrefix')}
+              <Text variant="body" color="ink" weight="700">
+                {email}
+              </Text>
+              {t('verify.sentSuffix')}
+            </Text>
+          )}
         </Stack>
 
         {/* OTP cells */}
@@ -362,15 +399,20 @@ export default function VerifyScreen() {
 
         {/* Resend row */}
         <View style={{ alignItems: 'center', gap: 12 }}>
+          {/* An authenticator code is not sent, so there is nothing to resend. */}
           <Pressable
             onPress={handleResend}
             haptic="light"
             pressedOpacity={0.7}
-            disabled={resendDisabled}
+            disabled={resendDisabled || step === 'second_totp'}
             accessibilityRole="button"
             accessibilityLabel={t('verify.resendA11y')}
             accessibilityState={{ disabled: resendDisabled }}
-            style={{ paddingVertical: 10, paddingHorizontal: 16, opacity: resendDisabled ? 0.5 : 1 }}
+            style={{
+              paddingVertical: 10,
+              paddingHorizontal: 16,
+              opacity: step === 'second_totp' ? 0 : resendDisabled ? 0.5 : 1,
+            }}
           >
             <Text variant="caption" color="ink" weight="700" style={{ fontSize: 14 }}>
               {resending

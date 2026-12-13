@@ -33,6 +33,7 @@ import { FormField } from '@/components/auth/FormField';
 import { PasswordField } from '@/components/auth/PasswordField';
 import { Icon } from '@/components/ui/Icon';
 import { tap } from '@/lib/haptics';
+import { beginSecondFactor, stepToParam } from '@/lib/sign-in-steps';
 
 const buildSchema = (t: TFunction) =>
   z.object({
@@ -81,9 +82,24 @@ export default function SignInScreen() {
         router.replace('/(auth)/paywall');
         return;
       }
-      // The only common non-complete outcome with a password first factor is
-      // MFA (second factor). We don't ship MFA on mobile yet, so steer the
-      // user to the code flow rather than dead-ending them.
+      // The password was right but Clerk wants more — two-factor on the
+      // account, or simply a device it has not seen before (every fresh
+      // install). Carry on to the code screen instead of stopping here.
+      if (result.status === 'needs_second_factor') {
+        const step = await beginSecondFactor(signIn);
+        if (step) {
+          tap('selection');
+          router.push({
+            pathname: '/(auth)/verify',
+            params: { email, flow: 'sign-in', factor: stepToParam(step) },
+          });
+          return;
+        }
+      }
+      if (result.status === 'needs_new_password') {
+        router.push({ pathname: '/(auth)/forgot-password', params: { email } });
+        return;
+      }
       setError('password', {
         type: 'clerk',
         message: t('signIn.errors.mfaRequired'),

@@ -178,9 +178,11 @@ export default function ComposerScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useTranslation('create');
-  const { plan, preferences } = useSession();
-  // The account's record of AI consent — given on another device counts here.
-  const accountAiConsent = preferences.aiConsent;
+  const { plan, preferences, meQuery } = useSession();
+  // The account's record of AI consent — given on another device counts
+  // here, withdrawn on another device ends it here. Unknown until `/me`
+  // has loaded, and unknown must not read as withdrawn.
+  const accountAiConsent = meQuery.data ? preferences.aiConsent : undefined;
   const toast = useToast();
   const qc = useQueryClient();
   const sdk = getSDK();
@@ -705,8 +707,8 @@ export default function ComposerScreen() {
 
   const onConsentAgree = async () => {
     setShowConsent(false);
-    await setAiConsent(consentUserId);
-    void qc.invalidateQueries({ queryKey: ME_QUERY_KEY });
+    const me = await setAiConsent(consentUserId);
+    if (me) qc.setQueryData(ME_QUERY_KEY, me);
     afterConsentRef.current();
   };
 

@@ -29,9 +29,10 @@ export function AiConsentCard() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const { user } = useUser();
-  const { preferences } = useSession();
+  const { preferences, meQuery } = useSession();
   const userId = user?.id ?? '';
-  const accountRecord = preferences.aiConsent;
+  // Unknown until `/me` has loaded — and unknown must not read as withdrawn.
+  const accountRecord = meQuery.data ? preferences.aiConsent : undefined;
 
   const [givenAt, setGivenAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

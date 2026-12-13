@@ -16,5 +16,28 @@
     "hoursAgo_other": "{{count}} hours ago",
     "daysAgo_one": "{{count}} day ago",
     "daysAgo_other": "{{count}} days ago"
+  },
+  "download": {
+    "saved": "Saved",
+    "savedImage": "Image added to your library.",
+    "savedVideo": "Video added to your library.",
+    "savedMany_one": "{{count}} item added to your library.",
+    "savedMany_other": "{{count}} items added to your library.",
+    "failed": "Couldn’t save",
+    "partial": "Some items were not saved",
+    "partialCounts": "{{ok}} saved · {{failed}} failed",
+    "noneSaved": "None of the items could be saved. Check your connection and try again.",
+    "network": "Check your connection and try again.",
+    "gone": "This file is no longer available. Generate it again and retry.",
+    "videoUnavailable": "This video can’t be saved on this device yet. You can download it from the website.",
+    "rejected": "The download was refused. Please try again.",
+    "serverError": "Our server had a problem. Try again shortly.",
+    "emptyFile": "The download came back empty. Try again on a stronger connection.",
+    "unsupportedImage": "This image format can’t be saved to your library on this device.",
+    "unsupportedVideo": "This video format can’t be saved to your library on this device.",
+    "permissionDenied": "Clickefy doesn’t have permission to save to your library.",
+    "unknown": "Something went wrong while saving. Please try again.",
+    "permissionOffTitle": "Photo library access is off",
+    "permissionOffBody": "Open Settings → Clickefy → Photos and allow access so we can save what you create."
   }
 }

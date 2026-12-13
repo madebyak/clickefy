@@ -15,7 +15,8 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "LSApplicationCategoryType": "public.app-category.photography"
+        "LSApplicationCategoryType": "public.app-category.photography",
+        "CFBundleAllowMixedLocalizations": true
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -158,6 +159,9 @@
     },
     "updates": {
       "url": "https://u.expo.dev/9b1cf22e-a85b-4586-b0f5-0402bb9e6912"
+    },
+    "locales": {
+      "ar": "./locales/ar.json"
     }
   }
 }

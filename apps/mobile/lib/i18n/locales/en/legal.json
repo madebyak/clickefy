@@ -2,5 +2,6 @@
   "notFoundTitle": "Not found",
   "notFoundBody": "We couldn't find that document.",
   "eyebrow": "Legal",
-  "effective": "Effective {{date}}"
+  "effective": "Effective {{date}}",
+  "englishOnly": "This document is available in English only."
 }

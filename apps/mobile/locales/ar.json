@@ -1,0 +1,7 @@
+{
+  "NSPhotoLibraryUsageDescription": "يقرأ Clickefy مكتبة صورك لتتمكن من استخدام صورك الحالية كمدخلات للتوليد بالذكاء الاصطناعي.",
+  "NSPhotoLibraryAddUsageDescription": "يحتاج Clickefy إلى إذن لحفظ الصور ومقاطع الفيديو التي تنشئها في مكتبة صورك.",
+  "NSCameraUsageDescription": "يستخدم Clickefy الكاميرا لتتمكن من التقاط صور لمنتجاتك واستخدامها كمدخلات للتوليد بالذكاء الاصطناعي.",
+  "NSMicrophoneUsageDescription": "يستخدم Clickefy الميكروفون عند تسجيل مقاطع فيديو لاستخدامها كمدخلات للتوليد بالذكاء الاصطناعي.",
+  "NSFaceIDUsageDescription": "يستخدم Clickefy بصمة الوجه لحماية بيانات تسجيل دخولك المحفوظة على هذا الجهاز."
+}

@@ -55,8 +55,10 @@ import { File, Paths } from 'expo-file-system';
 // migrate to the class-based `next` API. Without this, EVERY save to
 // Photos failed in the 1.0.1(7) release build (Sentry REACT-NATIVE-Q).
 import * as MediaLibrary from 'expo-media-library/legacy';
-import { Alert } from 'react-native';
+import { Alert, Linking, Platform, Share } from 'react-native';
 import * as Sentry from '@sentry/react-native';
+
+import { i18n } from '@/lib/i18n';
 
 import type { JobOutput } from '@clickfy/sdk';
 
@@ -86,8 +88,17 @@ type DownloadFailureReason =
   | 'unknown';
 
 type DownloadResult =
-  | { ok: true }
+  /** `quiet`: the system's own sheet was the feedback — no toast on top. */
+  | { ok: true; quiet?: boolean }
   | { ok: false; reason: DownloadFailureReason; detail: string };
+
+/**
+ * Every message this module shows is the user's to read, so it comes
+ * from the `common` catalogue (EN / AR) — never from a native error
+ * string. The raw error still goes to Sentry, where it is useful.
+ */
+const tr = (key: string, opts?: Record<string, unknown>): string =>
+  i18n.t(`common:download.${key}`, opts) as string;
 
 const noop = () => {};
 const defaultNotify: DownloadNotify = { success: noop, error: noop };
@@ -110,8 +121,8 @@ async function ensurePermission(): Promise<boolean> {
   if (status === 'granted') return true;
   if (!canAskAgain) {
     Alert.alert(
-      'Photo library access is off',
-      'Open Settings → Clickefy → Photos and enable access so we can save your generations.',
+      tr('permissionOffTitle'),
+      tr('permissionOffBody'),
     );
   }
   return false;
@@ -129,6 +140,7 @@ const ALLOWED_IMAGE_EXTS = new Set([
   'gif',
 ]);
 const ALLOWED_VIDEO_EXTS = new Set(['mp4', 'mov', 'm4v']);
+const ALLOWED_AUDIO_EXTS = new Set(['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac']);
 
 /**
  * Build a guaranteed-valid local filename for the downloaded asset.
@@ -144,8 +156,13 @@ const ALLOWED_VIDEO_EXTS = new Set(['mp4', 'mov', 'm4v']);
  */
 function buildLocalFilename(out: JobOutput): string {
   const urlExt = extractExtensionFromUrl(out.url);
-  const allowed = out.kind === 'video' ? ALLOWED_VIDEO_EXTS : ALLOWED_IMAGE_EXTS;
-  const fallback = out.kind === 'video' ? 'mp4' : 'jpg';
+  const allowed =
+    out.kind === 'video'
+      ? ALLOWED_VIDEO_EXTS
+      : out.kind === 'audio'
+        ? ALLOWED_AUDIO_EXTS
+        : ALLOWED_IMAGE_EXTS;
+  const fallback = out.kind === 'video' ? 'mp4' : out.kind === 'audio' ? 'mp3' : 'jpg';
   const ext = urlExt && allowed.has(urlExt) ? urlExt : fallback;
   const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return `clickfy-${stamp}.${ext}`;
@@ -212,8 +229,19 @@ async function downloadOne(out: JobOutput): Promise<DownloadResult> {
     return {
       ok: false,
       reason: 'unknown',
-      detail: 'Downloaded file is empty. Try again on a stronger network.',
+      detail: tr('emptyFile'),
     };
+  }
+
+  if (out.kind === 'audio') {
+    // The photo library does not take audio. The share sheet does the
+    // job the platform way: Save to Files, or straight into another app.
+    try {
+      await Share.share({ url: downloaded.uri });
+      return { ok: true, quiet: true };
+    } catch (err) {
+      return classifySaveError(err, out, downloaded.uri);
+    }
   }
 
   try {
@@ -222,6 +250,27 @@ async function downloadOne(out: JobOutput): Promise<DownloadResult> {
   } catch (err) {
     return classifySaveError(err, out, downloaded.uri);
   }
+}
+
+/**
+ * Save one audio result.
+ *
+ * iOS: download, then the share sheet (Save to Files).
+ * Android: React Native's share sheet carries text, not files, so the
+ * file is handed to the system by its address — the browser's download
+ * manager saves it to Downloads. (To be confirmed on the first Android
+ * build; there is none yet.)
+ */
+async function saveAudio(out: JobOutput): Promise<DownloadResult> {
+  if (Platform.OS === 'android') {
+    try {
+      await Linking.openURL(out.url);
+      return { ok: true, quiet: true };
+    } catch (err) {
+      return classifyDownloadError(err, out);
+    }
+  }
+  return downloadOne(out);
 }
 
 // ─── Error classification ───────────────────────────────────────────
@@ -252,23 +301,23 @@ function classifyDownloadError(err: unknown, out: JobOutput): DownloadResult {
       ok: false,
       reason: 'http_404',
       detail: looksLikeStreamId
-        ? "Saving videos isn't supported yet on this device — try downloading from the web for now."
-        : 'The file is no longer available (404). Generate again and retry.',
+        ? tr('videoUnavailable')
+        : tr('gone'),
     };
   }
   if (status && status >= 400 && status < 500) {
-    return { ok: false, reason: 'http_4xx', detail: `Server rejected the download (${status}).` };
+    return { ok: false, reason: 'http_4xx', detail: tr('rejected') };
   }
   if (status && status >= 500) {
-    return { ok: false, reason: 'http_5xx', detail: `Server error (${status}). Try again shortly.` };
+    return { ok: false, reason: 'http_5xx', detail: tr('serverError') };
   }
   if (lower.includes('network') || lower.includes('fetch') || lower.includes('connection')) {
-    return { ok: false, reason: 'network', detail: 'Check your connection and try again.' };
+    return { ok: false, reason: 'network', detail: tr('network') };
   }
   if (lower.includes('permission')) {
-    return { ok: false, reason: 'permission', detail: message };
+    return { ok: false, reason: 'permission', detail: tr('permissionDenied') };
   }
-  return { ok: false, reason: 'unknown', detail: message };
+  return { ok: false, reason: 'unknown', detail: tr('unknown') };
 }
 
 function classifySaveError(err: unknown, out: JobOutput, fileUri: string): DownloadResult {
@@ -290,15 +339,13 @@ function classifySaveError(err: unknown, out: JobOutput, fileUri: string): Downl
       ok: false,
       reason: 'unsupported_media',
       detail:
-        out.kind === 'video'
-          ? 'This video format can\u2019t be saved to your library on this device.'
-          : 'This image format can\u2019t be saved to your library on this device.',
+        out.kind === 'video' ? tr('unsupportedVideo') : tr('unsupportedImage'),
     };
   }
   if (lower.includes('permission') || lower.includes('denied')) {
-    return { ok: false, reason: 'permission', detail: message };
+    return { ok: false, reason: 'permission', detail: tr('permissionDenied') };
   }
-  return { ok: false, reason: 'unknown', detail: message };
+  return { ok: false, reason: 'unknown', detail: tr('unknown') };
 }
 
 // ─── Public API ─────────────────────────────────────────────────────
@@ -313,17 +360,16 @@ export async function downloadOutput(
   out: JobOutput,
   notify: DownloadNotify = defaultNotify,
 ): Promise<void> {
-  if (!(await ensurePermission())) return;
-  const result = await downloadOne(out);
+  // Audio never touches the photo library, so it needs no permission.
+  if (out.kind !== 'audio' && !(await ensurePermission())) return;
+  const result = out.kind === 'audio' ? await saveAudio(out) : await downloadOne(out);
   if (result.ok) {
+    if (result.quiet) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    notify.success(
-      'Saved',
-      out.kind === 'video' ? 'Video added to your library.' : 'Image added to your library.',
-    );
+    notify.success(tr('saved'), out.kind === 'video' ? tr('savedVideo') : tr('savedImage'));
   } else {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    notify.error("Couldn't save", result.detail);
+    notify.error(tr('failed'), result.detail);
   }
 }
 
@@ -338,15 +384,22 @@ export async function downloadOutputs(
   notify: DownloadNotify = defaultNotify,
 ): Promise<void> {
   if (outs.length === 0) return;
+
+  // Audio goes through the share sheet, one file at a time; only
+  // pictures and clips go to the photo library together.
+  const audio = outs.filter((o) => o.kind === 'audio');
+  const visual = outs.filter((o) => o.kind !== 'audio');
+  for (const o of audio) await downloadOutput(o, notify);
+  if (visual.length === 0) return;
   if (!(await ensurePermission())) return;
 
-  const results = await Promise.all(outs.map((o) => downloadOne(o)));
+  const results = await Promise.all(visual.map((o) => downloadOne(o)));
   const ok = results.filter((r) => r.ok).length;
   const failed = results.length - ok;
 
   if (failed === 0) {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    notify.success('Saved', `${ok} item${ok === 1 ? '' : 's'} added to your library.`);
+    notify.success(tr('saved'), tr('savedMany', { count: ok }));
     return;
   }
 
@@ -360,15 +413,12 @@ export async function downloadOutputs(
 
   if (ok === 0) {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    notify.error(
-      "Couldn't save",
-      detail ?? 'None of the items could be saved. Check your connection and try again.',
-    );
+    notify.error(tr('failed'), detail ?? tr('noneSaved'));
   } else {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     (notify.warning ?? notify.error)(
-      'Partial save',
-      `${ok} saved · ${failed} failed${detail ? ` — ${detail}` : ''}`,
+      tr('partial'),
+      `${tr('partialCounts', { ok, failed })}${detail ? ` — ${detail}` : ''}`,
     );
   }
 }

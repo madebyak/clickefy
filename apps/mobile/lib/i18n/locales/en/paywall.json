@@ -26,7 +26,8 @@
   },
   "cta": {
     "subscribe": "Subscribe",
-    "change": "Change plan",
+    "upgrade": "Upgrade to {{plan}}",
+    "downgrade": "Downgrade to {{plan}}",
     "isCurrent": "This is your plan",
     "done": "Done",
     "summary": "{{plan}} · {{price}} per month · renews automatically"
@@ -47,7 +48,7 @@
   },
   "activatingTitle": "Almost there",
   "activatingBody": "Your purchase went through. Your plan and credits will appear in a moment.",
-  "downgradeTitle": "Plan change booked",
+  "downgradeTitle": "Downgrade scheduled",
   "downgradeBody": "You stay on your current plan until it renews, then move to {{plan}}.",
   "restore": "Restore",
   "restoring": "Restoring…",

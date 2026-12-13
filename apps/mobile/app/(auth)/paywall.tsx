@@ -457,8 +457,15 @@ export default function PaywallScreen() {
             >
               {selectedIsCurrent
                 ? t('cta.isCurrent')
-                : currentOffer
-                  ? t('cta.change')
+                : currentOffer && selected
+                  ? // Say which way the change goes — the same words the
+                    // website's plan cards use.
+                    t(
+                      selected.plan.creditsPerPeriod < currentOffer.plan.creditsPerPeriod
+                        ? 'cta.downgrade'
+                        : 'cta.upgrade',
+                      { plan: selected.plan.displayName },
+                    )
                   : t('cta.subscribe')}
             </Button>
 

@@ -347,7 +347,6 @@ function RootLayout() {
                   animation: 'slide_from_bottom',
                 }}
               />
-              <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
             </Stack>
               </ErrorBoundary>
               </ToastProvider>

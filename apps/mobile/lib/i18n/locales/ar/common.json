@@ -8,10 +8,6 @@
   "toast": {
     "dismiss": "إغلاق الإشعار"
   },
-  "modal": {
-    "title": "هذه نافذة منبثقة",
-    "close": "إغلاق"
-  },
   "time": {
     "justNow": "الآن",
     "minutesAgo_one": "قبل دقيقة",

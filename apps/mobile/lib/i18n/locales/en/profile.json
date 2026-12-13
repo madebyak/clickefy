@@ -30,8 +30,7 @@
       "citrus": "Citrus",
       "ocean": "Ocean"
     },
-    "accentA11y": "{{accent}} accent",
-    "debug": "Active accent: {{accent}} · Scheme: {{scheme}} · Brand: {{brand}}"
+    "accentA11y": "{{accent}} accent"
   },
   "notifications": {
     "title": "Notifications",
@@ -45,7 +44,7 @@
     },
     "tips": {
       "label": "Tips & tutorials",
-      "helper": "Get the most out of Clickfy."
+      "helper": "Get the most out of Clickefy."
     },
     "diagnostic": {
       "checking": "Checking…",

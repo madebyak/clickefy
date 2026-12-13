@@ -211,7 +211,6 @@ export default function UseTemplateScreen() {
         variant="close"
         eyebrow={tr('use.eyebrow')}
         title={tr('use.title')}
-        rightIcon="help"
       />
 
       <ScrollView

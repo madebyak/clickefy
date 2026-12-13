@@ -8,10 +8,6 @@
   "toast": {
     "dismiss": "Dismiss notification"
   },
-  "modal": {
-    "title": "This is a modal",
-    "close": "Close"
-  },
   "time": {
     "justNow": "Just now",
     "minutesAgo_one": "{{count}} min ago",

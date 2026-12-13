@@ -425,13 +425,6 @@ export default function ProfileScreen() {
           </Card>
         ) : null}
 
-        <Text variant="caption" color="inkSubtle" align="center">
-          {t('appearance.debug', {
-            accent: t(`appearance.accents.${accentKey}`),
-            scheme,
-            brand: accent.solid,
-          })}
-        </Text>
       </ScrollView>
     </View>
   );

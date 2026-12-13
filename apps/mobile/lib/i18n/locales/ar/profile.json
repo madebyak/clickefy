@@ -30,8 +30,7 @@
       "citrus": "ليموني",
       "ocean": "محيطي"
     },
-    "accentA11y": "اللون المميّز {{accent}}",
-    "debug": "اللون المميّز الحالي: {{accent}} · النمط: {{scheme}} · العلامة: {{brand}}"
+    "accentA11y": "اللون المميّز {{accent}}"
   },
   "notifications": {
     "title": "الإشعارات",
@@ -45,7 +44,7 @@
     },
     "tips": {
       "label": "نصائح وإرشادات",
-      "helper": "استفد إلى أقصى حد من Clickfy."
+      "helper": "استفد إلى أقصى حد من Clickefy."
     },
     "diagnostic": {
       "checking": "جارٍ التحقّق…",

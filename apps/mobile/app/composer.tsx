@@ -178,7 +178,9 @@ export default function ComposerScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useTranslation('create');
-  const { plan } = useSession();
+  const { plan, preferences } = useSession();
+  // The account's record of AI consent — given on another device counts here.
+  const accountAiConsent = preferences.aiConsent;
   const toast = useToast();
   const qc = useQueryClient();
   const sdk = getSDK();
@@ -688,7 +690,7 @@ export default function ComposerScreen() {
   // AI-content consent first; the agreed action then runs.
   const afterConsentRef = useRef<() => void>(() => undefined);
   const withAiConsent = async (run: () => void) => {
-    if (await hasAiConsent(consentUserId)) {
+    if (await hasAiConsent(consentUserId, accountAiConsent)) {
       run();
       return;
     }
@@ -704,6 +706,7 @@ export default function ComposerScreen() {
   const onConsentAgree = async () => {
     setShowConsent(false);
     await setAiConsent(consentUserId);
+    void qc.invalidateQueries({ queryKey: ME_QUERY_KEY });
     afterConsentRef.current();
   };
 

@@ -26,6 +26,7 @@ import {
   type MeResponse,
   type UpdateProfileInput,
   type UserPreferences,
+  applyAiConsentPatch,
 } from '@clickfy/types';
 import { useCallback, useEffect } from 'react';
 
@@ -135,6 +136,7 @@ export function useSession() {
                 ...safePrev.notifications,
                 ...(input.preferences.notifications ?? {}),
               },
+              aiConsent: applyAiConsentPatch(safePrev.aiConsent, input.preferences.aiConsent),
             }
           : safePrev;
         queryClient.setQueryData<MeResponse>(ME_QUERY_KEY, {

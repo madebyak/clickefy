@@ -22,6 +22,7 @@ import { ScreenHeader } from '@/components/shared/ScreenHeader';
 import { Icon } from '@/components/ui/Icon';
 import { InputField, type UploadedMedia } from '@/components/use-template/InputField';
 import { hasAiConsent, setAiConsent } from '@/lib/ai-consent';
+import { useSession } from '@/lib/use-session';
 import { thumbnailUrl } from '@/lib/image-url';
 import { TEMPLATE_QUERY } from '@/lib/query-config';
 import { getSDK } from '@/lib/sdk';
@@ -59,6 +60,8 @@ export default function UseTemplateScreen() {
   // Stable Clerk id — used to key the one-time AI-data-sharing consent.
   const { user: clerkUser } = useUser();
   const consentUserId = clerkUser?.id ?? '';
+  // The account's record of AI consent — given on another device counts here.
+  const { preferences } = useSession();
 
   const templateQuery = useQuery({
     queryKey: ['template', id],
@@ -189,7 +192,7 @@ export default function UseTemplateScreen() {
   // for this user (see lib/ai-consent). Cancel = nothing is sent.
   const onGeneratePress = async () => {
     if (!t || !canGenerate) return;
-    if (await hasAiConsent(consentUserId)) {
+    if (await hasAiConsent(consentUserId, preferences.aiConsent)) {
       void runGeneration();
     } else {
       setShowConsent(true);

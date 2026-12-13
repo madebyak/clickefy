@@ -63,7 +63,7 @@ const TERMS: LegalDoc = {
   slug: 'terms',
   title: 'Terms of Service',
   summary: 'The agreement between you and Clickefy when you use the app.',
-  effectiveDate: '2026-08-24',
+  effectiveDate: '2026-12-13',
   sections: [
     {
       heading: '1. Acceptance of these Terms',
@@ -109,7 +109,7 @@ const TERMS: LegalDoc = {
     {
       heading: '6. Third-party services',
       paragraphs: [
-        'Clickefy uses third-party AI providers (e.g. Google Gemini, Kling, and BytePlus) to generate content. Your inputs and prompts are sent to these providers for the duration of a generation. We do not control how these providers operate beyond contractual data-handling commitments.',
+        'Clickefy uses third-party AI providers to generate content: Google (Gemini), Kling, BytePlus (Seedance and Seedream), OpenAI, fal and ElevenLabs. Your inputs and prompts are sent to the provider that runs the model you chose, for the duration of a generation. We do not control how these providers operate beyond contractual data-handling commitments.',
       ],
     },
     {
@@ -151,15 +151,15 @@ const PRIVACY: LegalDoc = {
   slug: 'privacy',
   title: 'Privacy Policy',
   summary: 'What we collect, why, and how we keep it safe.',
-  effectiveDate: '2026-05-14',
+  effectiveDate: '2026-12-13',
   sections: [
     {
       heading: '1. What we collect',
       paragraphs: [
         'Account info: your email address, display name, and avatar (via Clerk, our identity provider).',
-        'Content you submit: photos, videos, and prompts you upload to generate output. These are processed by our AI providers and stored on our infrastructure in your private user-scoped folder.',
+        'Content you submit: photos, videos, audio, and prompts you upload to generate output. These are processed by our AI providers and stored on our infrastructure in your private user-scoped folder.',
         'Generation history: a record of the jobs you run (template id, status, credit cost, timestamp) so we can show your library and bill credits correctly.',
-        'Technical data: device model, OS version, language, and crash diagnostics. We do NOT collect IDFA or any tracking identifier, and we do NOT share data with advertising networks.',
+        'Technical data: device model, OS version, language, and crash and error diagnostics (collected through Sentry). We do NOT collect IDFA or any tracking identifier, and we do NOT share data with advertising networks.',
       ],
     },
     {
@@ -176,8 +176,11 @@ const PRIVACY: LegalDoc = {
       paragraphs: [
         'Identity: Clerk (authentication).',
         'Hosting & storage: Cloudflare (Workers, R2 object storage), Neon (Postgres database).',
-        'AI providers: Google (Gemini family), Kling, BytePlus (Seedance).',
-        'Subscriptions & billing: RevenueCat, Apple, Google.',
+        'AI providers: Google (Gemini), Kling, BytePlus (Seedance and Seedream), OpenAI, fal and ElevenLabs. They receive the inputs for a generation and process them only to produce your output. We ask for your agreement before the first time anything is sent, and you can withdraw it in Profile \u2192 AI data sharing.',
+        'Subscriptions & billing: Apple and Google (purchases made in the app), RevenueCat (records of those purchases), and Stripe (purchases made on our website). We never see or store your card number.',
+        'Crash and error diagnostics: Sentry.',
+        'Email: Resend (delivering account and billing emails).',
+        'Background processing and notifications: Trigger.dev (running your generations) and Expo (delivering push notifications).',
         'We sign data-processing agreements with each provider where applicable. We do not sell your personal data.',
       ],
     },
@@ -198,7 +201,7 @@ const PRIVACY: LegalDoc = {
     {
       heading: '6. Your rights',
       paragraphs: [
-        'UAE residents — under UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (the "PDPL"), you have the right to: (a) request information about how we process your data; (b) ask us to correct inaccurate data; (c) ask us to delete your data; (d) request a portable copy of the data you provided to us; (e) restrict or object to certain processing; and (f) withdraw consent at any time where consent is the basis for processing.',
+        'UAE residents — under UAE Federal Decree-Law No. 45 of 2021 on the Protection of Personal Data (the "PDPL"), you have the right to: (a) request information about how we process your data; (b) ask us to correct inaccurate data; (c) ask us to delete your data; (d) request a portable copy of the data you provided to us; (e) restrict or object to certain processing; and (f) withdraw consent at any time where consent is the basis for processing. Your agreement to AI data sharing can be withdrawn at any time in Profile \u2192 AI data sharing.',
         'You can exercise all of these inside the App (Profile \u2192 Account \u2192 Delete account) or by emailing ' + CONTACT + '. We respond within 30 days. If you believe we have not handled your data properly you may contact the UAE Data Office.',
         'EU/UK residents: our lawful bases under the GDPR / UK GDPR are contract performance (to provide the App), legitimate interests (security, abuse prevention), legal obligation, and consent (for optional features).',
         'California residents: we do not sell or share your personal information as those terms are defined by the CCPA/CPRA.',
@@ -233,12 +236,12 @@ const AI_DISCLOSURE: LegalDoc = {
   slug: 'ai-disclosure',
   title: 'AI & Generated Content',
   summary: 'How AI generation works in Clickefy, and what it means for you.',
-  effectiveDate: '2026-05-14',
+  effectiveDate: '2026-12-13',
   sections: [
     {
       heading: 'You are using a generative AI app',
       paragraphs: [
-        'Every image and video you create in Clickefy is produced by a third-party AI model running on our partners\u2019 infrastructure. The output is a probabilistic guess by a model, not a photograph of a real moment.',
+        'Every image, video and audio clip you create in Clickefy is produced by a third-party AI model running on our partners\u2019 infrastructure. The output is a probabilistic guess by a model, not a photograph of a real moment.',
       ],
     },
     {
@@ -258,7 +261,7 @@ const AI_DISCLOSURE: LegalDoc = {
     {
       heading: 'Inputs you upload',
       paragraphs: [
-        'Inputs (photos and videos) are sent to the AI provider chosen for the template you selected. The provider processes the input solely to generate your output, under the data-handling terms in our Privacy Policy. Inputs are also stored in your private folder on our infrastructure so you can re-run or remix later; you can delete them anytime from the Library tab.',
+        'Inputs (photos, videos, audio and prompts) are sent to the AI provider that runs the model or template you selected \u2014 one of Google, Kling, BytePlus, OpenAI, fal or ElevenLabs. We ask for your agreement before the first time, and you can withdraw it at any time in Profile \u2192 AI data sharing; nothing further is sent until you agree again. The provider processes the input solely to generate your output, under the data-handling terms in our Privacy Policy. Inputs are also stored in your private folder on our infrastructure so you can re-run or remix later; you can delete them anytime from the Library tab.',
       ],
     },
     {

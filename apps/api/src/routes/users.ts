@@ -25,6 +25,7 @@ import {
   withPreferenceDefaults,
   type MeResponse,
   type UserPreferences,
+  applyAiConsentPatch,
 } from '@clickfy/types';
 import { users } from '@clickfy/db';
 
@@ -55,6 +56,13 @@ const preferencesPatchSchema = z
   .object({
     appearance: appearancePatchSchema.optional(),
     notifications: notificationsPatchSchema.optional(),
+    // `{ version }` records AI data-sharing consent (time stamped here,
+    // never taken from the client); `null` withdraws it.
+    aiConsent: z
+      .object({ version: z.string().min(1).max(16) })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -149,6 +157,7 @@ usersRoute.patch(
             ...currentPrefs.notifications,
             ...(body.preferences.notifications ?? {}),
           },
+          aiConsent: applyAiConsentPatch(currentPrefs.aiConsent, body.preferences.aiConsent),
         }
       : currentPrefs;
 

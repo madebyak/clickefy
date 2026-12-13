@@ -110,9 +110,34 @@ export interface UserNotificationPreferences {
   tipsAndTutorials: boolean;
 }
 
+/**
+ * The AI data-sharing disclosure a consent refers to. Bump it when the
+ * list of providers, or what is sent to them, changes materially — a
+ * record for an older version no longer counts and the user is asked
+ * again.
+ *
+ *   v1  Google, Kling, BytePlus (device-only, never reached the server)
+ *   v2  + OpenAI, fal, ElevenLabs; audio named among the inputs
+ */
+export const AI_CONSENT_VERSION = 'v2';
+
+/**
+ * The user's agreement to have their inputs sent to third-party AI
+ * providers (App Store 5.1.2(i), Google Play AI-generated content
+ * policy). Kept on the account, not just the device, so there is a
+ * record of it, so it follows the user to a new phone, and so
+ * withdrawing it is a real act. `acceptedAt` is stamped by the server.
+ */
+export interface AiConsentRecord {
+  version: string;
+  acceptedAt: string;
+}
+
 export interface UserPreferences {
   appearance: UserAppearancePreferences;
   notifications: UserNotificationPreferences;
+  /** Null until given, and again after it is withdrawn. */
+  aiConsent: AiConsentRecord | null;
 }
 
 /**
@@ -130,6 +155,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
     productUpdates: true,
     tipsAndTutorials: true,
   },
+  aiConsent: null,
 };
 
 /**
@@ -149,6 +175,7 @@ export function withPreferenceDefaults(
       ...DEFAULT_USER_PREFERENCES.notifications,
       ...(partial?.notifications ?? {}),
     },
+    aiConsent: partial?.aiConsent ?? null,
   };
 }
 
@@ -160,6 +187,28 @@ export function withPreferenceDefaults(
 export interface UserPreferencesPatch {
   appearance?: Partial<UserAppearancePreferences>;
   notifications?: Partial<UserNotificationPreferences>;
+  /**
+   * `{ version }` records consent to that version of the disclosure (the
+   * server stamps the time); `null` withdraws it. Omitted = unchanged.
+   */
+  aiConsent?: { version: string } | null;
+}
+
+/**
+ * The `aiConsent` value a patch leaves behind. One function so the
+ * server and the apps' optimistic caches cannot drift apart.
+ */
+export function applyAiConsentPatch(
+  current: AiConsentRecord | null,
+  patch: UserPreferencesPatch['aiConsent'],
+  now: Date = new Date(),
+): AiConsentRecord | null {
+  if (patch === undefined) return current;
+  if (patch === null) return null;
+  // Agreeing again to the version already on record keeps the original
+  // date — the record says when consent was first given.
+  if (current && current.version === patch.version) return current;
+  return { version: patch.version, acceptedAt: now.toISOString() };
 }
 
 /**

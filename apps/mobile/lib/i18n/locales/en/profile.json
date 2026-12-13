@@ -124,5 +124,17 @@
     "darkMode": "Dark mode",
     "signOut": "Sign out",
     "replayOnboarding": "Replay onboarding (dev)"
+  },
+  "aiConsent": {
+    "title": "AI data sharing",
+    "given": "You agreed on {{date}} to your inputs being sent to our AI providers.",
+    "notGiven": "Not given yet. You will be asked before your first generation.",
+    "withdraw": "Withdraw agreement",
+    "learnMore": "How your data is used",
+    "confirmTitle": "Withdraw your agreement?",
+    "confirmMessage": "Nothing will be sent to our AI providers until you agree again. You will be asked before your next generation. Results you have already made are not affected.",
+    "confirmAction": "Withdraw",
+    "cancel": "Cancel",
+    "withdrawn": "Agreement withdrawn."
   }
 }

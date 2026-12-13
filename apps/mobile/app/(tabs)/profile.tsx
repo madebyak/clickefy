@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, View } from 'react-native';
 
+import { AiConsentCard } from '@/components/settings/AiConsentCard';
 import { LanguageSwitcher } from '@/components/settings/LanguageSwitcher';
 import { PlanLabel } from '@/components/shared/PlanLabel';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -281,6 +282,9 @@ export default function ProfileScreen() {
             </Stack>
           </Card>
         ) : null}
+
+        {/* AI data sharing — what was agreed to, and how to take it back. */}
+        {session ? <AiConsentCard /> : null}
 
         {/* Quick actions
             Kept intentionally short: only rows with real destinations

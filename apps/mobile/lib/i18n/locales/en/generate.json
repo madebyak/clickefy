@@ -32,7 +32,7 @@
   },
   "consent": {
     "title": "Before you generate",
-    "body": "To create your result, Clickefy sends the inputs you provide — your photos, videos, and prompts — to our AI partners (Google, Kling, and BytePlus). They process them only to generate your content. By continuing, you agree to this.",
+    "body": "To create your result, Clickefy sends the inputs you provide — your photos, videos, audio and prompts — to the AI services that generate it: Google, Kling, BytePlus, OpenAI, fal and ElevenLabs. They process them only to produce your content. By continuing, you agree to this. You can withdraw your agreement at any time in Profile.",
     "learnMore": "How your data is used",
     "agree": "Agree & Continue",
     "cancel": "Not now"

@@ -317,15 +317,18 @@ export default function PaywallScreen() {
             style={{
               padding: 18,
               borderRadius: 18,
-              backgroundColor: accent.soft,
+              // The theme's surface, not the accent tint: the tint is pale
+              // in BOTH themes, and the dark theme's white text vanished
+              // on it (seen on build 11).
+              backgroundColor: colors.surface,
               borderWidth: 1,
               borderColor: accent.solid,
               gap: 8,
             }}
           >
             <HStack align="center" gap="sm">
-              <Icon name="planVerified" size={20} color={accent.deep} weight="fill" />
-              <Text variant="bodySemi" color={accent.deep} style={{ flex: 1 }}>
+              <Icon name="planVerified" size={20} color={accent.solid} weight="fill" />
+              <Text variant="bodySemi" color="ink" style={{ flex: 1 }}>
                 {t('elsewhere.title', { plan: currentPlanName })}
               </Text>
             </HStack>

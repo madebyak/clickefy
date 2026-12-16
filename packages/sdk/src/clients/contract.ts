@@ -711,7 +711,11 @@ export interface ModelsClient {
    * (cost, prompt cap, aspect ratios, durations, attachment shape).
    * Hits `GET /v1/models`. Auth required.
    */
-  listModels(params?: { kind?: 'image' | 'video' | 'audio' | 'all' }): Promise<GenModel[]>;
+  listModels(params?: {
+    kind?: 'image' | 'video' | 'audio' | 'all';
+    /** Also return announced models, marked `comingSoon`. */
+    includeComingSoon?: boolean;
+  }): Promise<GenModel[]>;
 }
 
 export interface ToolsClient {

@@ -118,6 +118,14 @@ export interface CreditCostInputs {
    */
   inputVideoFactor?: number | null;
   /**
+   * The least input length a request with video is billed for, as a share
+   * of the output length. BytePlus: 2/3 (the default). Kling 4.0: 1 (a
+   * short clip bills as if it were as long as the output). Happy Wan: 0
+   * (the clip's real length, nothing more). Only read together with
+   * `inputVideoFactor`.
+   */
+  inputVideoFloorRatio?: number | null;
+  /**
    * Audio models price by unit instead of by tier and length. The keys
    * live in `tierPricing` next to everything else:
    *   per_1k_chars  speech: credits per started 1,000 characters of `textChars`
@@ -191,7 +199,7 @@ export function resolveCreditCost(input: CreditCostInputs): number {
   // the provider charges for 25.
   const outputSeconds = typeof chosen === 'number' && chosen > 0 ? chosen : (reference ?? 0);
   const billableInput = scalesWithInput
-    ? Math.max(inputVideoSeconds, Math.ceil((outputSeconds * 2) / 3))
+    ? Math.max(inputVideoSeconds, Math.ceil(outputSeconds * (input.inputVideoFloorRatio ?? 2 / 3)))
     : 0;
   const extraSeconds = scalesWithInput ? billableInput * input.inputVideoFactor! : 0;
   // Guard every term: a zero or missing reference would divide by zero

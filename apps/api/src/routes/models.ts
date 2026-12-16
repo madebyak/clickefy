@@ -11,6 +11,10 @@
  *   - the code capability registry (`@clickfy/providers`),
  *   - the DB price (`provider_models.cost_credits`).
  *
+ * `?comingSoon=1` adds the roster's announced-but-not-live models, each
+ * marked `comingSoon: true`. Opt-in because a client that does not know
+ * the flag (every shipped mobile build) would offer them as real models.
+ *
  * Models that are unpriced (`cost_credits <= 0`) or `deprecated` are
  * filtered out so the picker never shows something un-purchasable.
  *
@@ -47,6 +51,7 @@ modelsRoute.get(
     // app, so they are served only when asked for (`?kind=audio`), never
     // in the default roster a picker reads.
     const kindParam = c.req.query('kind');
+    const withComingSoon = c.req.query('comingSoon') === '1';
     const defs = listCreateModelDefs().filter((d) => {
       const kind = findCapabilities(d.modelKey)?.kind ?? 'image';
       if (kindParam === 'all') return true;
@@ -70,7 +75,11 @@ modelsRoute.get(
     // Preserve roster (display) order; drop unpriced / deprecated.
     const models = defs.flatMap((def) => {
       const row = priceByKey.get(def.modelKey);
-      if (!row || row.status === 'deprecated' || row.costCredits <= 0) return [];
+      if (!row || row.status === 'deprecated' || row.costCredits <= 0) {
+        if (!withComingSoon || !def.comingSoon) return [];
+        const teaser = buildCreateModelDTO(def.modelKey, 0);
+        return teaser ? [{ ...teaser, isNew: undefined, comingSoon: true as const }] : [];
+      }
       const dto = buildCreateModelDTO(def.modelKey, row.costCredits, row.tierPricing);
       return dto ? [dto] : [];
     });

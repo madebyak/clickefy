@@ -365,6 +365,7 @@
     "draftOn": "Draft · {tier}",
     "draftHint": "Preview first, then make the {finalTier} final",
     "newBadge": "New",
+    "comingSoonBadge": "Coming soon",
     "aspectFromFrame": "From start frame",
     "maxVideoRefs": "This model takes up to {max} video reference(s)",
     "maxAudioRefs": "This model takes up to {max} audio clip(s)",

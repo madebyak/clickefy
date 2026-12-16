@@ -66,7 +66,18 @@ export interface ProviderCost {
 
 type Rule =
   | { kind: 'per_image'; tiers: Record<string, number>; default: string; perReferenceUsd?: number; freeReferences?: number }
-  | { kind: 'per_second'; tiers: Record<string, number>; default: string; defaultSeconds: number }
+  | {
+      kind: 'per_second';
+      tiers: Record<string, number>;
+      default: string;
+      defaultSeconds: number;
+      /**
+       * Providers that also bill the attached clip's seconds. `factor` is
+       * the clip's rate against the output rate used; `floorRatio` is the
+       * least clip length billed, as a share of the output length.
+       */
+      inputVideo?: { factor: number; floorRatio: number };
+    }
   | {
       kind: 'seedance_tokens';
       dims: Record<string, [number, number]>;
@@ -85,16 +96,34 @@ const GPT_IMAGE_TIERS: Record<string, number> = {
   'low@2048x2048': 0.01191, 'medium@2048x2048': 0.10704, 'high@2048x2048': 0.42816,
 };
 
+/**
+ * 2.6, measured on real calls on 2026-12-16 at the sizes we request
+ * (1264x1264, 1792x1008): the API's own `usage` × $30/M output tokens.
+ * Square: medium 1,713 tokens, high ~2,075. Wide/tall: medium 1,056, high
+ * 1,234. The table above overstates `high` by more than three times.
+ */
+const GPT_IMAGE_26_TIERS: Record<string, number> = {
+  'low@1024x1024': 0.00588, 'medium@1024x1024': 0.0516, 'high@1024x1024': 0.0625,
+  'low@2048x1152': 0.00471, 'medium@2048x1152': 0.0319, 'high@2048x1152': 0.0373,
+};
+
 const SEEDANCE_20_DIMS: Record<string, [number, number]> = { '480p': [864, 496], '720p': [1280, 720], '1080p': [1920, 1080], '4k': [3840, 2160] };
 const SEEDANCE_25_DIMS: Record<string, [number, number]> = { '480p': [854, 480], '720p': [1280, 720], '1080p': [1920, 1080] };
+const SEEDANCE_26_DIMS: Record<string, [number, number]> = { '720p': [1280, 720], '1080p': [1920, 1080], '4k': [3840, 2160] };
 
 export const PROVIDER_COST_BOOK: Record<string, Rule> = {
   // ── Google images (cost-basis-2026-09) ───────────────────────────────
   'gemini-3.1-flash-lite-image': { kind: 'per_image', tiers: { '1K': 0.0336 }, default: '1K', perReferenceUsd: 0.00014 },
   // ai.google.dev/gemini-api/docs/pricing, read 2026-10-06: $30/M output
-  // tokens (1120 / 1680 / 2520 per image); input $1.50/M → ~560 tokens per
-  // reference image.
-  'gemini-nano-banana-2.1': { kind: 'per_image', tiers: { '1K': 0.0336, '2K': 0.0504, '4K': 0.0756 }, default: '1K', perReferenceUsd: 0.00084 },
+  // tokens per image; input $1.50/M → ~560 tokens per reference image.
+  // 4K corrected 2026-12-16: the page lists $0.113, not the $0.0756 we
+  // recorded at launch. Its price (2 cr) already covered the real figure.
+  'gemini-nano-banana-2.1': { kind: 'per_image', tiers: { '1K': 0.0336, '2K': 0.0504, '4K': 0.113 }, default: '1K', perReferenceUsd: 0.00084 },
+  // Nano Banana 3 (read 2026-12-16): $0.0336 / 0.0504 / 0.113 / 0.3402 per
+  // image, plus the thinking it always does, billed at $7.50/M. Measured at
+  // 970 to 1,340 tokens an image, so $0.009 is added to every tier.
+  // A reference image is ~1,120 input tokens at $1.50/M.
+  'gemini-nano-banana-3': { kind: 'per_image', tiers: { '1K': 0.0426, '2K': 0.0594, '4K': 0.122, '8K': 0.3492 }, default: '1K', perReferenceUsd: 0.00168 },
   'gemini-3.1-flash-image': { kind: 'per_image', tiers: { '512': 0.04482, '1K': 0.0672, '2K': 0.1008, '4K': 0.1512 }, default: '1K', perReferenceUsd: 0.00028 },
   'gemini-3.1-flash-image-preview': { kind: 'per_image', tiers: { '512': 0.04482, '1K': 0.0672, '2K': 0.1008, '4K': 0.1512 }, default: '1K', perReferenceUsd: 0.00028 },
   'gemini-3-pro-image': { kind: 'per_image', tiers: { '1K': 0.1344, '2K': 0.1344, '4K': 0.24 }, default: '1K', perReferenceUsd: 0.00112 },
@@ -106,10 +135,16 @@ export const PROVIDER_COST_BOOK: Record<string, Rule> = {
   'gpt-image-2': { kind: 'per_image', tiers: GPT_IMAGE_TIERS, default: 'medium@1024x1024', perReferenceUsd: 0.008192 },
   'gpt-image-2.5-sunburst': { kind: 'per_image', tiers: GPT_IMAGE_TIERS, default: 'medium@1024x1024', perReferenceUsd: 0.008192 },
   'gpt-image-2.5-flare': { kind: 'per_image', tiers: GPT_IMAGE_TIERS, default: 'medium@1024x1024', perReferenceUsd: 0.008192 },
+  // 2.6 (read 2026-12-16): the same per-token rates as 2.5.
+  'gpt-image-2.6-sunburst': { kind: 'per_image', tiers: GPT_IMAGE_26_TIERS, default: 'medium@1024x1024', perReferenceUsd: 0.008192 },
+  'gpt-image-2.6-flare': { kind: 'per_image', tiers: GPT_IMAGE_26_TIERS, default: 'medium@1024x1024', perReferenceUsd: 0.008192 },
   // ── BytePlus Seedream ────────────────────────────────────────────────
   'seedream-4-0-250828': { kind: 'per_image', tiers: { any: 0.03 }, default: 'any' },
   'seedream-5-0-260128': { kind: 'per_image', tiers: { any: 0.035 }, default: 'any' },
   'dola-seedream-5-0-pro-260628': { kind: 'per_image', tiers: { '1K': 0.045, '1.5K': 0.045, '2K': 0.09, any: 0.045 }, default: 'any', perReferenceUsd: 0.003, freeReferences: 1 },
+  // 5.5 bands by output pixels ($0.035 up to 4.62 MP, $0.079 above) and
+  // bills every input image (read 2026-12-16).
+  'dola-seedream-5-5-261028': { kind: 'per_image', tiers: { '2K': 0.035, '4K': 0.079 }, default: '2K', perReferenceUsd: 0.008 },
   // ── Kling (per output second; `_audio` / `_videoin` variants) ────────
   'kling-v2-5-turbo': { kind: 'per_second', tiers: { std: 0.042, pro: 0.07 }, default: 'std', defaultSeconds: 5 },
   'kling-v2-6': { kind: 'per_second', tiers: { std: 0.042, pro: 0.07, pro_audio: 0.14 }, default: 'std', defaultSeconds: 5 },
@@ -118,6 +153,15 @@ export const PROVIDER_COST_BOOK: Record<string, Rule> = {
   'kling-v3-turbo': { kind: 'per_second', tiers: { std: 0.112, pro: 0.14 }, default: 'std', defaultSeconds: 5 },
   'kling-v3-omni': { kind: 'per_second', tiers: { std: 0.084, pro: 0.112, '4k': 0.42, std_audio: 0.112, pro_audio: 0.14, '4k_audio': 0.42, std_videoin: 0.126, pro_videoin: 0.168, '4k_videoin': 0.42 }, default: 'pro', defaultSeconds: 5 },
   'kling-o1': { kind: 'per_second', tiers: { std: 0.084, pro: 0.112, std_videoin: 0.126, pro_videoin: 0.168 }, default: 'std', defaultSeconds: 5 },
+  // 4.0 (read 2026-12-16): sound is always on and included. With a clip
+  // attached, the lower rate applies to output + input seconds, the input
+  // counting for at least the output length.
+  // 4.5 Preview (read 2026-12-16): a limited-time price with no end date
+  // given. List is 480p $0.066, 1080p $0.246: when the offer ends, change
+  // these and reprice the row (5 / 19 credits).
+  'kling-v4-5-preview': { kind: 'per_second', tiers: { '480p': 0.049, pro: 0.197 }, default: 'pro', defaultSeconds: 5 },
+  'kling-v4': { kind: 'per_second', tiers: { std: 0.157, pro: 0.235, '4k': 0.549, std_videoin: 0.094, pro_videoin: 0.141, '4k_videoin': 0.329 }, default: 'pro', defaultSeconds: 5, inputVideo: { factor: 1, floorRatio: 1 } },
+  'kling-v4-flash': { kind: 'per_second', tiers: { std: 0.094, std_videoin: 0.063 }, default: 'std', defaultSeconds: 5, inputVideo: { factor: 1, floorRatio: 1 } },
   // ── BytePlus Seedance (completion tokens) ────────────────────────────
   'dreamina-seedance-2-0-mini-260615': { kind: 'seedance_tokens', dims: SEEDANCE_20_DIMS, ratePerMillion: { '480p': { noVideo: 3.5, withVideo: 2.1 }, '720p': { noVideo: 3.5, withVideo: 2.1 } }, default: '720p' },
   'dreamina-seedance-2-0-fast-260128': { kind: 'seedance_tokens', dims: SEEDANCE_20_DIMS, ratePerMillion: { '480p': { noVideo: 5.6, withVideo: 3.3 }, '720p': { noVideo: 5.6, withVideo: 3.3 } }, default: '720p' },
@@ -125,6 +169,9 @@ export const PROVIDER_COST_BOOK: Record<string, Rule> = {
   'dreamina-seedance-2-5-260628': { kind: 'seedance_tokens', dims: SEEDANCE_25_DIMS, ratePerMillion: { '480p': { noVideo: 10.7, withVideo: 6.4 }, '720p': { noVideo: 10.7, withVideo: 6.4 }, '1080p': { noVideo: 11.7, withVideo: 7.0 } }, default: '720p' },
   // Flash: the 2.5 frame sizes at about two thirds of the 2.5 rate (ModelArk pricing page, read 2026-11-19).
   'dreamina-seedance-2-5-flash-261115': { kind: 'seedance_tokens', dims: SEEDANCE_25_DIMS, ratePerMillion: { '480p': { noVideo: 7.0, withVideo: 4.3 }, '720p': { noVideo: 7.0, withVideo: 4.3 } }, default: '720p' },
+  // 2.6 and 2.6 Flash (ModelArk pricing page, read 2026-12-16). No 480p.
+  'dreamina-seedance-2-6-261215': { kind: 'seedance_tokens', dims: SEEDANCE_26_DIMS, ratePerMillion: { '720p': { noVideo: 11.3, withVideo: 6.8 }, '1080p': { noVideo: 12.4, withVideo: 7.4 }, '4k': { noVideo: 5.0, withVideo: 3.1 } }, default: '720p' },
+  'dreamina-seedance-2-6-flash-261215': { kind: 'seedance_tokens', dims: SEEDANCE_26_DIMS, ratePerMillion: { '720p': { noVideo: 7.4, withVideo: 4.5 }, '1080p': { noVideo: 8.2, withVideo: 5.0 } }, default: '720p' },
   // ── fal: ByteDance upscaler (per source second) ──────────────────────
   'bytedance-upscaler': { kind: 'upscale', usdPerSecond: { '1080p': 0.0072, '2k': 0.0144, '4k': 0.0288, '6k': 0.0576, '8k': 0.1152 }, fps60Multiplier: 2, proMultiplier: 10, default: '1080p' },
   // ── Phase 2 (regular prices, read 2026-10-04/05) ─────────────────────
@@ -132,6 +179,19 @@ export const PROVIDER_COST_BOOK: Record<string, Rule> = {
   'flux-3-image': { kind: 'per_image', tiers: { '512sq': 0.041, '768sq': 0.041, '1k': 0.048, '2k': 0.1, '4k': 0.607 }, default: '1k' },
   'flux-3-video': { kind: 'per_second', tiers: { '720p': 0.17, '1080p': 0.29 }, default: '720p', defaultSeconds: 5 },
   'h3-max': { kind: 'per_second', tiers: { '480P': 0.05, '768P': 0.08, '1080P': 0.16 }, default: '768P', defaultSeconds: 5 },
+  // fal, read 2026-12-16, at REGULAR prices (Happy Wan is half price until
+  // 2027-01-14). Reference clips bill extra on Happy Wan, not on MAGI-2.
+  'happy-wan': { kind: 'per_second', tiers: { '480p': 0.05, '720p': 0.1, '1080p': 0.2 }, default: '720p', defaultSeconds: 5, inputVideo: { factor: 1, floorRatio: 0 } },
+  'happy-wan-prime': { kind: 'per_second', tiers: { '480p': 0.068, '720p': 0.14, '1080p': 0.28 }, default: '720p', defaultSeconds: 5, inputVideo: { factor: 0.6, floorRatio: 0 } },
+  'magi-2': { kind: 'per_second', tiers: { '1080p': 0.1 }, default: '1080p', defaultSeconds: 5 },
+  // Omni 1.2: $12/M video tokens, rates per second from Google's own page (read 2026-12-16).
+  'gemini-omni-1-2-flash': {
+    kind: 'video_tokens',
+    usdPerMillion: 12,
+    tokensPerSecond: { '360p': 1931, '720p': 5792, '1080p': 8688, '4k': 17376 },
+    default: '720p',
+    assumedSeconds: 5,
+  },
   'gemini-omni-1-1-flash': {
     kind: 'video_tokens',
     usdPerMillion: 17.5,
@@ -189,7 +249,13 @@ export function providerCostUsd(input: ProviderCostInput): ProviderCost | null {
       const withAudio = input.sound === true && rule.tiers[`${base}_audio`] !== undefined;
       const key = withVideo ? `${base}_videoin` : withAudio ? `${base}_audio` : base;
       const unit = rule.tiers[key] ?? rule.tiers[rule.default]!;
-      const seconds = input.durationSeconds && input.durationSeconds > 0 ? input.durationSeconds : rule.defaultSeconds;
+      const outSeconds = input.durationSeconds && input.durationSeconds > 0 ? input.durationSeconds : rule.defaultSeconds;
+      const inSeconds = Math.max(0, input.inputVideoSeconds ?? 0);
+      const billedInput =
+        rule.inputVideo && inSeconds > 0
+          ? Math.max(inSeconds, outSeconds * rule.inputVideo.floorRatio) * rule.inputVideo.factor
+          : 0;
+      const seconds = outSeconds + billedInput;
       return { usd: round(unit * seconds * outputs), basis: 'computed', unit: 'second', quantity: seconds * outputs, unitPriceUsd: unit, mode: key };
     }
     case 'seedance_tokens': {

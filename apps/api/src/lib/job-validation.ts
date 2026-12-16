@@ -329,6 +329,8 @@ export interface CreateValidationContext {
      * references). Absent = no conditional.
      */
     bareStartFrameDurations?: readonly number[];
+    /** Gemini Omni 1.2: the shorter list that applies with a first AND a last frame. */
+    framePairDurations?: readonly number[];
     /** True when the model is image-to-video only (needs a start frame). */
     requiresStartFrame: boolean;
     /** Whether an end frame is meaningful for this model. */
@@ -944,6 +946,18 @@ export async function validateCreateSubmission(
           's or ',
         )}s clips.`,
         details: { submitted: body.duration, allowed: [...model.bareStartFrameDurations] },
+      });
+    }
+    if (
+      model.framePairDurations &&
+      body.startFrame &&
+      body.endFrame &&
+      !model.framePairDurations.includes(body.duration)
+    ) {
+      return fail({
+        code: 'duration_not_allowed',
+        message: `With a start and an end frame, this model makes clips of up to ${Math.max(...model.framePairDurations)}s.`,
+        details: { submitted: body.duration, allowed: [...model.framePairDurations] },
       });
     }
   }

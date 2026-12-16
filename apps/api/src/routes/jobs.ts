@@ -657,6 +657,7 @@ jobsRoute.post(
             allowedAspectRatios,
             allowedDurations,
             bareStartFrameDurations: caps.bareStartFrameDurations,
+            framePairDurations: caps.framePairDurations,
             requiresStartFrame: def.requiresStartFrame,
             acceptsStartEndImage: caps.acceptsStartEndImage ?? false,
             referenceVideo: caps.referenceVideo,
@@ -780,6 +781,7 @@ jobsRoute.post(
           defaultDuration: refDuration,
           inputVideoSeconds,
           inputVideoFactor: caps.inputVideoDurationFactor,
+          inputVideoFloorRatio: caps.inputVideoFloorRatio,
           textChars,
           inputAudioSeconds,
         });

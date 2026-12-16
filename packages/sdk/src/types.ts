@@ -365,6 +365,11 @@ export interface GenModel {
   provider: string;
   /** Picker "New" badge; set by the roster on a launch. */
   isNew?: boolean;
+  /**
+   * Announced but not available yet: show it greyed out and never let it
+   * be picked. Only returned to callers that ask (`includeComingSoon`).
+   */
+  comingSoon?: boolean;
   /** Commercial name shown in the picker. */
   name: string;
   kind: 'image' | 'video' | 'audio';
@@ -381,6 +386,11 @@ export interface GenModel {
    * to it in that state.
    */
   bareStartFrameDurations?: number[];
+  /**
+   * Gemini Omni 1.2: the duration list that applies while both a first
+   * and a last frame are attached — filter the picker to it in that state.
+   */
+  framePairDurations?: number[];
   /**
    * The clip length `costCredits` is quoted at. Video models bill per
    * second, so the composer scales the displayed price by
@@ -461,6 +471,8 @@ export interface GenModel {
    * preview matches the server's charge.
    */
   inputVideoFactor?: number;
+  /** Feed to `resolveCreditCost.inputVideoFloorRatio` alongside `inputVideoFactor`. */
+  inputVideoFloorRatio?: number;
   /**
    * Reference VIDEO clips the model accepts (Seedance); absent = none.
    * Drives the composer's attachment policy and client-side clip checks.

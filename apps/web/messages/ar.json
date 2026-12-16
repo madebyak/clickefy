@@ -365,6 +365,7 @@
     "draftOn": "مسودة · {tier}",
     "draftHint": "معاينة أولًا، ثم أنشئ النسخة النهائية بدقة {finalTier}",
     "newBadge": "جديد",
+    "comingSoonBadge": "قريبًا",
     "aspectFromFrame": "من إطار البداية",
     "maxVideoRefs": "هذا النموذج يقبل حتى {max} من مقاطع الفيديو المرجعية",
     "maxAudioRefs": "هذا النموذج يقبل حتى {max} من المقاطع الصوتية",

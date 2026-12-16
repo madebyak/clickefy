@@ -157,6 +157,8 @@ export interface GeminiOmniCompiledRequest {
   prompt: string;
   aspectRatio: '16:9' | '9:16';
   resolution: '360p' | '720p' | '1080p' | '4k';
+  /** Clip length in seconds, on models that take one (1.2). Sent as `"5s"`. */
+  durationSeconds?: number;
   /** Omitted for first+last frame pairs so the model infers interpolation. */
   task?: 'text_to_video' | 'image_to_video' | 'reference_to_video';
   /** Start frame, end frame and references, in input order. Sent inline as base64. */
@@ -209,8 +211,8 @@ export interface KlingCompiledRequest {
   aspectRatio?: string;
   /** Video length in seconds. */
   duration?: number;
-  /** Quality tier: std (720p) / pro (1080p) / 4k (`standard` = legacy alias for std). */
-  mode?: 'standard' | 'pro' | 'std' | '4k';
+  /** Quality tier: 480p (4.5 Preview) / std (720p) / pro (1080p) / 4k (`standard` = legacy alias for std). */
+  mode?: 'standard' | 'pro' | 'std' | '4k' | '480p';
   cfgScale?: number;
   /** Native audio generation (Kling v3 Omni `sound: on|off`). */
   soundEnabled?: boolean;
@@ -241,6 +243,13 @@ export interface KlingCompiledRequest {
    * `url` must be fetchable — a 200MB clip is not inlined as base64.
    */
   referenceVideo?: ImagePart;
+  /** Further reference clips, `video_2` onward (Kling 4.0 takes up to five in all). */
+  moreReferenceVideos?: ImagePart[];
+  /**
+   * The model has no "off" for sound (Kling 4.0): leave `settings.audio`
+   * out and let the endpoint's own default, `native`, apply.
+   */
+  audioAlwaysOn?: boolean;
   /**
    * `settings.multi_shot`, on endpoints that expose it (3.0, 3.0 Omni).
    * `true` when the prompt was assembled from shots; `false` pins a

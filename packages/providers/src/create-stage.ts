@@ -320,7 +320,9 @@ export function buildCreateStage(input: BuildCreateStageInput): BuiltCreateStage
       config.audioSlot = { kind: 'user_input', fieldKey: createReferenceKey(0) };
     }
   } else if (provider === 'gemini' && !isImage) {
-    // Gemini Omni (video): frames or references, no duration control.
+    // Gemini Omni (video): frames or references. 1.2 takes a length; on
+    // 1.1 the compiler ignores it (the model declares no durations).
+    if (typeof input.duration === 'number') config.duration = input.duration;
     if (input.hasStartFrame || input.hasEndFrame) {
       const frameSlots: SeedanceFrameSlots = {};
       if (input.hasStartFrame) frameSlots.firstFrame = { kind: 'user_input', fieldKey: CREATE_START_FRAME_KEY };

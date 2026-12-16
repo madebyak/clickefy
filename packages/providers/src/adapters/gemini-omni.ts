@@ -22,10 +22,11 @@
  *   downloads the bytes itself and hands them back inline, the way the
  *   Gemini image adapter does.
  *
- * NO DURATION CONTROL. The model picks 3–10 s from the prompt; there is
- * no request field for it. Pricing therefore assumes a typical clip per
- * tier (see the registry entry) and the real token count is logged so
- * day 3's cost tracking can bill what Google actually charged.
+ * DURATION. 1.1 had no control: the model picked 3–10 s from the prompt
+ * and its price assumes a typical clip. 1.2 takes
+ * `response_format.duration` as a string (`"5s"`, 3–15 s; 3–10 s with a
+ * first and last frame), so it is sent whenever the compiler set one.
+ * The real token count is logged either way and is what cost rows use.
  *
  * Generation can run several minutes at 1080p. Node's fetch gives up on
  * headers after 5 minutes, so when undici is available the call goes
@@ -118,6 +119,7 @@ export async function executeGeminiOmni(
       type: 'video',
       aspect_ratio: request.aspectRatio,
       resolution: request.resolution,
+      ...(request.durationSeconds ? { duration: `${request.durationSeconds}s` } : {}),
       delivery: 'uri',
     },
   };

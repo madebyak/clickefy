@@ -19,7 +19,7 @@ export function useModels(kind?: "image" | "video" | "audio") {
   const audio = kind === "audio";
   const query = useQuery({
     queryKey: audio ? [...MODELS_QUERY_KEY, "audio"] : MODELS_QUERY_KEY,
-    queryFn: () => getSDK().models.listModels(audio ? { kind: "audio" } : undefined),
+    queryFn: () => getSDK().models.listModels(audio ? { kind: "audio" } : { includeComingSoon: true }),
     enabled: isLoaded && !!isSignedIn,
     // The roster changes only when admin re-prices; cache generously.
     staleTime: 5 * 60_000,
@@ -27,7 +27,10 @@ export function useModels(kind?: "image" | "video" | "audio") {
   });
 
   const models: GenModel[] = query.data ?? [];
-  const byKind = kind ? models.filter((m) => m.kind === kind) : models;
+  const listed = kind ? models.filter((m) => m.kind === kind) : models;
+  // Teasers live in `pickerModels` only, so no tool, default choice or
+  // price lookup can ever land on a model that cannot run.
+  const byKind = listed.filter((m) => !m.comingSoon);
   return {
     ...query,
     /**
@@ -38,6 +41,8 @@ export function useModels(kind?: "image" | "video" | "audio") {
      * would be listing a dead end.
      */
     models: byKind.filter((m) => !m.toolOnly),
+    /** `models` plus the "coming soon" teasers, in display order. Render only. */
+    pickerModels: listed.filter((m) => !m.toolOnly),
     /**
      * Everything, including tool-only models. A tool modal reads its own
      * model's price from here rather than hard-coding it — the roster

@@ -1116,7 +1116,10 @@ export function createHttpClient(options: HttpClientOptions): SDKClient {
       // cap, aspect ratios, durations, attachment shape) for the create
       // screen. Auth required.
       async listModels(params): Promise<GenModel[]> {
-        const qs = params?.kind ? `?kind=${params.kind}` : '';
+        const query = new URLSearchParams();
+        if (params?.kind) query.set('kind', params.kind);
+        if (params?.includeComingSoon) query.set('comingSoon', '1');
+        const qs = query.size > 0 ? `?${query}` : '';
         const json = await get<ApiEnvelope<{ models: GenModel[] }>>(`/v1/models${qs}`, {
           auth: true,
         });

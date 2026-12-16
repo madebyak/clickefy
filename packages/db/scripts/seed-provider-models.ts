@@ -86,7 +86,9 @@ const COST_PER_CALL_USD: Record<string, string> = {
   //   NB2     0.5K $0.045 · 1K $0.067 · 2K $0.101 · 4K $0.151
   //   Lite    1K $0.0336 (only tier)
   'gemini/gemini-3-pro-image': '0.1340',
-  'gemini/gemini-nano-banana-2.1': '0.0336', // 1K; 2K $0.0504, 4K $0.0756 (read 2026-10-06)
+  'gemini/gemini-nano-banana-2.1': '0.0336', // 1K; 2K $0.0504, 4K $0.113 (re-read 2026-12-16)
+  'gemini/gemini-nano-banana-3': '0.0336', // 1K; 2K $0.0504, 4K $0.113, 8K $0.3402
+  'gemini/gemini-omni-1-2-flash': '0.3475', // 720p $0.0695/s × 5s
   'gemini/gemini-3.1-flash-image': '0.0670',
   'gemini/gemini-3.1-flash-lite-image': '0.0336',
 
@@ -103,6 +105,8 @@ const COST_PER_CALL_USD: Record<string, string> = {
   // OpenAI GPT Image 2 — price varies ~35x by quality tier; this is the
   // 'medium' 1024x1024 rate (low $0.006, high $0.211).
   'openai/gpt-image-2': '0.0530',
+  'openai/gpt-image-2.6-sunburst': '0.0530',
+  'openai/gpt-image-2.6-flare': '0.0530',
 
   // Kling video — Kuaishou's own rate card
   // (kling.ai/document-api/pricing/base/video, read 2026-08-23), which
@@ -121,6 +125,9 @@ const COST_PER_CALL_USD: Record<string, string> = {
   'kling/kling-v2-5-turbo': '0.2100', // 720p $0.042/s × 5s
   'kling/kling-v2-6': '0.2100', // 720p $0.042/s × 5s
   'kling/kling-v2-master': '1.4000', // 1080p-only $0.28/s × 5s
+  'kling/kling-v4-5-preview': '0.9850', // 1080p $0.197/s × 5s (limited-time price; list $0.246)
+  'kling/kling-v4': '1.1750', // 1080p $0.235/s × 5s (default tier: pro), sound included
+  'kling/kling-v4-flash': '0.4700', // 720p $0.094/s × 5s, sound included
   'kling/kling-v3': '0.5600', // 1080p $0.112/s × 5s (default tier: pro)
   'kling/kling-v3-omni': '0.5600', // 1080p $0.112/s × 5s (default tier: pro)
   'kling/kling-v3-turbo': '0.5600', // 720p $0.112/s × 5s (audio-inclusive rate)

@@ -385,7 +385,7 @@ export const generateJob = task({
     }
 
     // ── Bytes, for the providers that embed files ──────────────────
-    if (stages.some((st) => BYTES_PROVIDERS.has(st.provider))) {
+    if (stages.some((st) => BYTES_PROVIDERS.has(st.provider) || needsImageShape(st))) {
       try {
         await hydrateInputs();
       } catch (err) {
@@ -970,6 +970,16 @@ export const generateJob = task({
 /** Providers whose adapters embed the file bytes in the request; the others fetch our public URL themselves. */
 const BYTES_PROVIDERS = new Set<string>(['gemini', 'openai', 'elevenlabs']);
 
+/**
+ * Seedream 5.5 at 4K on "Auto" is sent an exact pixel size, so the
+ * compiler has to read the attached image's shape from its bytes.
+ */
+function needsImageShape(stage: GenerationStage): boolean {
+  const targets = findCapabilities(stage.model)?.pixelSizing?.targetPixelsByMode;
+  const cfg = (stage.config ?? {}) as { mode?: string; aspectRatio?: string };
+  return Boolean(targets && cfg.mode === '4K' && (!cfg.aspectRatio || cfg.aspectRatio === 'adaptive'));
+}
+
 /** A URL a provider can fetch: not the local dev host (the adapters inline base64 for those). */
 function hasPublicWorkerUrl(): boolean {
   return !/^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(?::|\/|$)/i.test(env.WORKER_API_URL);
@@ -1017,7 +1027,7 @@ function buildProviderEnv(): ProviderEnv {
 /**
  * How long to wait on an async video task before declaring it timed out.
  *
- *   - kling    → 15 min. It was 5, sized for Kling 2.x's 60–120s renders.
+ *   - kling    → 30 min. It was 5, then 15, sized for Kling 2.x's 60–120s renders.
  *                The 3.0 family is slower: in production a 4s/1080p clip
  *                took up to 218s, a 3s Omni clip 403s — and we sell 15s
  *                and 4K. EVERY failed Kling job in production was this
@@ -1031,7 +1041,8 @@ function buildProviderEnv(): ProviderEnv {
  * `maxDuration` (that measures CPU time) or its compute bill.
  */
 const ASYNC_POLL_BUDGET_MS: Record<'kling' | 'seedance' | 'fal', number> = {
-  kling: 15 * 60 * 1000,
+  // 30 since 2026-12-16: 4.0 makes clips twice as long (30 s) and at 4K.
+  kling: 30 * 60 * 1000,
   seedance: 15 * 60 * 1000,
   // fal's upscaler runs at roughly 24x realtime AT 1080p ON THE STANDARD
   // TIER — a measured 242 seconds for a 10-second clip. Neither number

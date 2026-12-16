@@ -304,22 +304,27 @@ function MenuLabel({ children }: { children: ReactNode }) {
 
 function MenuItem({
   selected,
+  disabled,
   onClick,
   children,
 }: {
   selected?: boolean;
+  /** Listed, but not available: greyed out and not clickable. */
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       // The panel opens scrolled to this row when the list is long.
       data-selected={selected ? "true" : undefined}
       className={cn(
         "flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm outline-none transition-colors hover:bg-white/5 focus-visible:bg-white/5",
         selected ? "text-foreground" : "text-muted-foreground",
+        disabled && "cursor-not-allowed opacity-50 hover:bg-transparent",
       )}
     >
       {children}
@@ -760,7 +765,7 @@ export function PromptBar({
 
   // The Audio surface has its own roster; this bar's model state idles
   // on the image list while that surface is showing.
-  const { models, isLoading: modelsLoading } = useModels(isAudio ? "image" : mode);
+  const { models, pickerModels, isLoading: modelsLoading } = useModels(isAudio ? "image" : mode);
   // Stable identity for the no-studio (marketing hero) case, so effects
   // depending on `attachments` don't re-run on every render there.
   const attachments = studio?.attachments ?? EMPTY_ATTACHMENTS;
@@ -1196,6 +1201,12 @@ export function PromptBar({
                 ...(t.soundCostCredits != null
                   ? [[`${t.mode}_audio`, t.soundCostCredits] as [string, number]]
                   : []),
+                // The rate with a reference clip attached. Left out until
+                // 2026-12-16, so the button quoted the no-clip rate while
+                // the server charged this one.
+                ...(t.videoInCostCredits != null
+                  ? [[`${t.mode}_videoin`, t.videoInCostCredits] as [string, number]]
+                  : []),
               ]),
             )
           : null,
@@ -1208,6 +1219,7 @@ export function PromptBar({
         defaultDuration: model.defaultDuration,
         inputVideoSeconds: videoSecondsAttached,
         inputVideoFactor: model.inputVideoFactor,
+        inputVideoFloorRatio: model.inputVideoFloorRatio,
       })
     : 0;
 
@@ -1377,16 +1389,22 @@ export function PromptBar({
   // durations — filter the picker and snap the selection.
   const bareFrameCollapse =
     !!model?.bareStartFrameDurations && isFrames && !!attachments[0] && !attachments[1];
+  // Gemini Omni 1.2: a first AND a last frame shorten the range to 10s.
+  const framePairCollapse =
+    !!model?.framePairDurations && isFrames && !!attachments[0] && !!attachments[1];
   const availableDurations = bareFrameCollapse
     ? (model!.durations.filter((d) => model!.bareStartFrameDurations!.includes(d)) ?? [])
-    : (model?.durations ?? []);
+    : framePairCollapse
+      ? model!.durations.filter((d) => model!.framePairDurations!.includes(d))
+      : (model?.durations ?? []);
   useEffect(() => {
-    if (!bareFrameCollapse || duration == null) return;
+    if ((!bareFrameCollapse && !framePairCollapse) || duration == null) return;
     if (!availableDurations.includes(duration)) {
-      setDuration(availableDurations[0] ?? null);
+      // A pair only cuts the long end, so land on the longest it allows.
+      setDuration((framePairCollapse ? availableDurations.at(-1) : availableDurations[0]) ?? null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- snap once per collapse-state change
-  }, [bareFrameCollapse, duration]);
+  }, [bareFrameCollapse, framePairCollapse, duration]);
 
   // ── Multi-shot helpers ────────────────────────────────────────────
   const multiShotCaps = model?.multiShot;
@@ -2246,16 +2264,17 @@ export function PromptBar({
               {({ close }) => (
                 <>
                   <MenuLabel>{t("model")}</MenuLabel>
-                  {models.map((m, i) => (
+                  {pickerModels.map((m, i) => (
                     <Fragment key={m.modelKey}>
                       {/* The roster is grouped by company; a hairline
                           between groups is all the structure it needs —
                           the logos already say who is who. */}
-                      {i > 0 && models[i - 1]!.provider !== m.provider && (
+                      {i > 0 && pickerModels[i - 1]!.provider !== m.provider && (
                         <div role="separator" className="mx-2 my-1 h-px bg-border" />
                       )}
                       <MenuItem
                         selected={m.modelKey === model?.modelKey}
+                        disabled={m.comingSoon}
                         onClick={() => {
                           setModelKey(m.modelKey);
                           close();
@@ -2270,9 +2289,15 @@ export function PromptBar({
                             </Badge>
                           )}
                         </span>
-                        <span className="ms-2 text-xs tabular-nums text-muted-foreground">
-                          {m.costCredits}
-                        </span>
+                        {m.comingSoon ? (
+                          <Badge variant="outline" className={cn(menuLabelCls, "ms-2 shrink-0")}>
+                            {t("comingSoonBadge")}
+                          </Badge>
+                        ) : (
+                          <span className="ms-2 text-xs tabular-nums text-muted-foreground">
+                            {m.costCredits}
+                          </span>
+                        )}
                       </MenuItem>
                     </Fragment>
                   ))}

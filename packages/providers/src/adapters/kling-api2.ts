@@ -80,7 +80,8 @@ const PATH_FOR_VARIANT: Record<KlingCompiledRequest['variant'], string> = {
  * migration: the key we bill on (`std`) and the value we send
  * (`720p`) are just two spellings of one choice.
  */
-const RESOLUTION_FOR_MODE: Record<string, '720p' | '1080p' | '4k'> = {
+const RESOLUTION_FOR_MODE: Record<string, '480p' | '720p' | '1080p' | '4k'> = {
+  '480p': '480p',
   standard: '720p',
   std: '720p',
   pro: '1080p',
@@ -216,6 +217,9 @@ function buildContents(request: KlingCompiledRequest): ContentPart[] {
       id: `video_${request.referenceVideo.index}`,
     });
   }
+  for (const clip of request.moreReferenceVideos ?? []) {
+    contents.push({ type: 'feature_video', url: videoSource(clip), id: `video_${clip.index}` });
+  }
   // Library Elements. Unlike every other part these carry no bytes —
   // just the id Kling issued when the element was created. Their `id`
   // is the element's NAME, because that is the token the prompt uses
@@ -254,7 +258,10 @@ function buildSettings(request: KlingCompiledRequest): Record<string, unknown> {
   // original sound of the reference video") and rejects `native`. The
   // compiler copies the right one onto the request. Always explicit so
   // the server default cannot surprise us.
-  settings.audio = request.soundEnabled ? (request.soundOnValue ?? 'native') : 'off';
+  // Kling 4.0 is the exception: it has no `off`, so nothing is sent.
+  if (!request.audioAlwaysOn) {
+    settings.audio = request.soundEnabled ? (request.soundOnValue ?? 'native') : 'off';
+  }
 
   // Upstream defaults `multi_shot` to TRUE on the 3.0 family, so a
   // prompt that merely happens to contain semicolons can be parsed as a

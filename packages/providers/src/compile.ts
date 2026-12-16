@@ -44,6 +44,7 @@ import type {
 } from '@clickfy/types';
 import {
   bitDepthAllowed,
+  probeImageDimensions,
   UPSCALE_BIT_DEPTHS,
   UPSCALE_DEFAULTS,
   UPSCALE_FIDELITIES,
@@ -556,6 +557,7 @@ function compileGeminiOmni(ctx: CompileContext, warnings: CompileWarning[]): Com
   const cfg = (stage.config ?? {}) as {
     aspectRatio?: string;
     mode?: string;
+    duration?: number;
     frameSlots?: import('@clickfy/types').SeedanceFrameSlots;
     referenceSlots?: Array<import('@clickfy/types').SeedanceReferenceSlot>;
   };
@@ -594,8 +596,35 @@ function compileGeminiOmni(ctx: CompileContext, warnings: CompileWarning[]): Com
     warnings.push({ code: 'config_clamped', message: `${name} does not offer tier "${cfg.mode}"; using ${resolution}.` });
   }
 
+  // Length: only on models that declare one (1.2). An unlisted value falls
+  // back to the default; a first+last frame pair shortens the range, and a
+  // template stage past it is clamped DOWN (the API refuses it outright).
+  let durationSeconds: number | undefined;
+  if (capabilities.duration) {
+    const allowed = capabilities.duration.values;
+    durationSeconds =
+      cfg.duration !== undefined && allowed.includes(cfg.duration) ? cfg.duration : capabilities.duration.default;
+    if (cfg.duration !== undefined && durationSeconds !== cfg.duration) {
+      warnings.push({ code: 'config_clamped', message: `${name} does not offer duration "${cfg.duration}"; using ${durationSeconds}.` });
+    }
+    const pair = capabilities.framePairDurations;
+    if (pair && start && end && !pair.includes(durationSeconds)) {
+      const clamped = Math.max(...pair);
+      warnings.push({ code: 'config_clamped', message: `${name} makes up to ${clamped}s between a first and a last frame; ${durationSeconds}s was clamped.` });
+      durationSeconds = clamped;
+    }
+  }
+
   const task: GeminiOmniCompiledRequest['task'] | undefined =
-    start && end ? undefined : images.length === 0 ? 'text_to_video' : images.length === 1 ? 'image_to_video' : 'reference_to_video';
+    start && end
+      ? undefined
+      : images.length === 0
+        ? 'text_to_video'
+        : // One attached REFERENCE is not a start frame. 1.2 honours the
+          // difference; 1.1 keeps the mapping it shipped with.
+          images.length === 1 && (start || !capabilities.duration)
+          ? 'image_to_video'
+          : 'reference_to_video';
 
   return {
     request: {
@@ -605,6 +634,7 @@ function compileGeminiOmni(ctx: CompileContext, warnings: CompileWarning[]): Com
       prompt: stage.prompt,
       aspectRatio: aspectRatio as '16:9' | '9:16',
       resolution: resolution as '360p' | '720p' | '1080p' | '4k',
+      ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       ...(task ? { task } : {}),
       images,
     },
@@ -662,17 +692,25 @@ function compileFalGeneric(
   const end = cfg.frameSlots?.lastFrame
     ? resolveFrameSlot(cfg.frameSlots.lastFrame, ctx, 2, 'image', warnings, name)
     : undefined;
-  const referenceImageUrls: string[] = [];
+  const referenceUrls: Record<'image' | 'video' | 'audio', string[]> = { image: [], video: [], audio: [] };
+  const referenceImageUrls = referenceUrls.image;
+  // Clips and recordings need somewhere to go: a field in the spec AND a
+  // reference endpoint. Without both, the model takes images only.
+  const takes = {
+    image: true,
+    video: Boolean(spec.input.referenceVideos && spec.endpoints.reference),
+    audio: Boolean(spec.input.referenceAudios && spec.endpoints.reference),
+  };
   (cfg.referenceSlots ?? []).forEach((slot, i) => {
-    if (slot.assetKind !== 'image') {
+    if (!takes[slot.assetKind]) {
       warnings.push({
         code: 'reference_dropped',
-        message: `${name} takes image references only; dropped a ${slot.assetKind}.`,
+        message: `${name} does not take ${slot.assetKind} references; dropped one.`,
       });
       return;
     }
-    const part = resolveFrameSlot(slot.source, ctx, i + 1, 'image', warnings, name);
-    if (part?.url) referenceImageUrls.push(part.url);
+    const part = resolveFrameSlot(slot.source, ctx, i + 1, slot.assetKind, warnings, name);
+    if (part?.url) referenceUrls[slot.assetKind].push(part.url);
     else if (part) {
       warnings.push({
         code: 'reference_dropped',
@@ -685,12 +723,17 @@ function compileFalGeneric(
   }
 
   // ── Settings, clamped to the model ─────────────────────────────────
-  const aspectRatio = clamp(
-    cfg.aspectRatio,
-    aspectRatiosFor(capabilities),
-    capabilities.sizing.mode === 'aspect' ? capabilities.sizing.values[0] : undefined,
-    'aspect ratio',
-  );
+  // A frame fixes the clip's shape on models that say so: the composer
+  // locks the picker, and the request says `adaptive` whatever it carried.
+  const followsFrame = capabilities.framesRatioAdaptiveOnly === true && start !== undefined;
+  const aspectRatio = followsFrame
+    ? 'adaptive'
+    : clamp(
+        cfg.aspectRatio,
+        aspectRatiosFor(capabilities),
+        capabilities.sizing.mode === 'aspect' ? capabilities.sizing.values[0] : undefined,
+        'aspect ratio',
+      );
   const mode = clamp(cfg.mode, capabilities.modes?.values, capabilities.modes?.default, 'tier');
   const durationSeconds =
     capabilities.kind === 'video'
@@ -710,6 +753,8 @@ function compileFalGeneric(
     startImageUrl: start?.url,
     endImageUrl: end?.url,
     referenceImageUrls,
+    referenceVideoUrls: referenceUrls.video,
+    referenceAudioUrls: referenceUrls.audio,
     numOutputs: spec.input.numOutputs ? numOutputs : undefined,
     seed: cfg.seed,
   };
@@ -1286,7 +1331,7 @@ function compileKling(
   // the template stage, and the create flow's explicit `referenceInputs`
   // (user uploads bound by field key).
   const refs: ImagePart[] = [];
-  let referenceVideo: KlingCompiledRequest['referenceVideo'];
+  const referenceVideos: ImagePart[] = [];
   const referenceCount = stage.references.length + (referenceInputs?.length ?? 0);
   if (!isOmni && referenceCount > 0) {
     warnings.push({
@@ -1314,16 +1359,16 @@ function compileKling(
         message:
           videoBudget === 0
             ? `${stage.model} does not accept a reference video; ${videoInputs.length} dropped.`
-            : `${stage.model} accepts one video; ${videoInputs.length - videoBudget} dropped.`,
+            : `${stage.model} accepts ${videoBudget === 1 ? 'one video' : `${videoBudget} videos`}; ${videoInputs.length - videoBudget} dropped.`,
       });
     }
     for (const fieldKey of videoInputs.slice(0, videoBudget)) {
       const v = ctx.inputValues[fieldKey];
       if (v?.kind !== 'video') continue;
       const field = ctx.templateInputs.find((f) => f.fieldKey === fieldKey);
-      referenceVideo = {
-        // Per-kind position, matching the `@video_1` the prompt uses.
-        index: 1,
+      referenceVideos.push({
+        // Per-kind position, matching the `@video_N` the prompt uses.
+        index: referenceVideos.length + 1,
         role: 'reference',
         roleTag: 'USER_INPUT',
         displayLabel: field?.label || fieldKey,
@@ -1331,10 +1376,10 @@ function compileKling(
         bytes: v.bytes,
         r2Key: v.r2Key,
         url: v.url,
-      };
+      });
     }
     const maxRefs =
-      referenceVideo && capabilities.maxReferencesWithVideo !== undefined
+      referenceVideos.length > 0 && capabilities.maxReferencesWithVideo !== undefined
         ? Math.min(capabilities.maxReferences, capabilities.maxReferencesWithVideo)
         : capabilities.maxReferences;
 
@@ -1345,7 +1390,7 @@ function compileKling(
       if (refs.length >= maxRefs) {
         warnings.push({
           code: 'config_clamped',
-          message: referenceVideo
+          message: referenceVideos.length > 0
             ? `${stage.model} accepts at most ${maxRefs} reference images alongside a video; "${fieldKey}" dropped.`
             : `${stage.model} accepts at most ${maxRefs} references; "${fieldKey}" dropped.`,
         });
@@ -1463,7 +1508,7 @@ function compileKling(
     !bare.includes(duration) &&
     subjects.length === 1 &&
     refs.length === 0 &&
-    !referenceVideo &&
+    referenceVideos.length === 0 &&
     configuredElements.length === 0
   ) {
     const clamped = [...bare].reverse().find((d) => d <= duration!) ?? bare[0]!;
@@ -1476,7 +1521,7 @@ function compileKling(
   const cfgScale =
     typeof stage.config.cfgScale === 'number' ? stage.config.cfgScale : undefined;
   const mode = typeof stage.config.mode === 'string'
-    ? (stage.config.mode as 'standard' | 'pro' | 'std' | '4k')
+    ? (stage.config.mode as 'standard' | 'pro' | 'std' | '4k' | '480p')
     : undefined;
   // Gated on the capability flag: API 2.0 models have no
   // `negative_prompt` field (their adapter never sent it — the value
@@ -1500,7 +1545,9 @@ function compileKling(
   // gets a soft warning instead of a silently-ignored wire field.
   const cfgSound = stage.config.sound === true || stage.config.sound === 'on';
   let soundEnabled: boolean | undefined;
-  if (capabilities.supportsSound) {
+  if (capabilities.audioAlwaysOn) {
+    // Kling 4.0: every clip has sound; there is no setting to send.
+  } else if (capabilities.supportsSound) {
     soundEnabled = cfgSound ? true : undefined;
   } else if (cfgSound) {
     warnings.push({
@@ -1644,7 +1691,7 @@ function compileKling(
   // debit — so the offending setting is dropped here, loudly. O1 has no
   // multi_shot field (`toggleable` undefined), so only the audio rule
   // applies there.
-  if (referenceVideo) {
+  if (referenceVideos.length > 0) {
     if (audioEnabled && capabilities.referenceVideoMutesAudio) {
       warnings.push({
         code: 'config_clamped',
@@ -1691,7 +1738,9 @@ function compileKling(
     startImage: subjects[0],
     endImage: endFrame,
     referenceImages: refs.length > 0 ? refs : undefined,
-    referenceVideo,
+    referenceVideo: referenceVideos[0],
+    ...(referenceVideos.length > 1 ? { moreReferenceVideos: referenceVideos.slice(1) } : {}),
+    ...(capabilities.audioAlwaysOn ? { audioAlwaysOn: true } : {}),
   };
   return { request, warnings };
 }
@@ -1810,6 +1859,7 @@ function boundsFromPixelSizing(
 /** Seedream's `pixelSizing` block, expressed as `PixelBounds`. */
 function boundsFromSeedream(
   px: NonNullable<ModelCapabilities['pixelSizing']>,
+  mode?: string,
 ): PixelBounds {
   return {
     divisibleBy: px.divisibleBy,
@@ -1820,7 +1870,7 @@ function boundsFromSeedream(
     maxPixels: px.maxPixels,
     minRatio: px.minRatio,
     maxRatio: px.maxRatio,
-    targetPixels: px.targetPixels,
+    targetPixels: (mode ? px.targetPixelsByMode?.[mode] : undefined) ?? px.targetPixels,
   };
 }
 
@@ -2014,7 +2064,18 @@ function compileSeedream(
   // exactly what the 1K keyword did.
   const resolutions = capabilities.sizing.mode === 'aspect' ? capabilities.sizing.resolutions : undefined;
   const requested = typeof cfg.imageSize === 'string' ? cfg.imageSize : undefined;
-  const ratio = typeof cfg.aspectRatio === 'string' ? cfg.aspectRatio : undefined;
+  let ratio = typeof cfg.aspectRatio === 'string' ? cfg.aspectRatio : undefined;
+
+  // The billed tier, where this model prices by size (5.5).
+  const tierTargets = capabilities.pixelSizing?.targetPixelsByMode;
+  const cfgMode = typeof cfg.mode === 'string' ? cfg.mode : undefined;
+  const tier = tierTargets ? (cfgMode && cfgMode in tierTargets ? cfgMode : capabilities.modes?.default) : undefined;
+  // A tier with no keyword of its own (5.5's 4K) exists only as an exact
+  // size, so "Auto" needs a shape: the first attached image's, else square.
+  if (tier && !resolutions?.includes(tier) && (!ratio || ratio === 'adaptive')) {
+    const first = images[0]?.bytes ? probeImageDimensions(images[0].bytes) : null;
+    ratio = first ? `${first.width}:${first.height}` : '1:1';
+  }
 
   // The keyword used when nothing else pins the size: the model's declared
   // default, else its first listed resolution. "First listed" alone is the
@@ -2041,7 +2102,7 @@ function compileSeedream(
   if (ratio && ratio !== 'adaptive' && capabilities.pixelSizing) {
     const [aw, ah] = ratio.split(':').map(Number);
     if (aw && ah) {
-      const solved = solvePixelSize(aw / ah, boundsFromSeedream(capabilities.pixelSizing));
+      const solved = solvePixelSize(aw / ah, boundsFromSeedream(capabilities.pixelSizing, tier));
       if (solved) {
         size = solved;
         solvedFromRatio = true;

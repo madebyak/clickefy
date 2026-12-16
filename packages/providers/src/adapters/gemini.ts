@@ -27,6 +27,8 @@ export interface GeminiEnv {
 interface GeminiInlinePart {
   inlineData?: { data?: string; mimeType?: string };
   text?: string;
+  /** Set on the model's working drafts (Nano Banana 3 thinks before it draws). */
+  thought?: boolean;
 }
 
 /**
@@ -111,6 +113,9 @@ export async function executeGemini(
   for (const candidate of candidates) {
     const parts = (candidate.content?.parts ?? []) as GeminiInlinePart[];
     for (const part of parts) {
+      // A thinking draft is not the result; saving it would hand the user
+      // a second, unfinished image.
+      if (part.thought) continue;
       const data = part.inlineData?.data;
       const mime = part.inlineData?.mimeType;
       if (data && mime?.startsWith('image/')) {

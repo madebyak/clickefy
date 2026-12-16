@@ -44,6 +44,13 @@ interface CreateModelDef {
    * expire the label on the day nobody is looking.
    */
   isNew?: boolean;
+  /**
+   * Announced, but not ours to sell yet. While the model has no live,
+   * priced `provider_models` row, `/v1/models?comingSoon=1` lists it as a
+   * teaser that cannot be picked. The row going live turns it into a
+   * normal model by itself; drop the flag at the next tidy-up.
+   */
+  comingSoon?: boolean;
   attachments: CreateAttachmentMode;
   /** Image-to-video only — a start frame is mandatory (Kling 2.6). */
   requiresStartFrame: boolean;
@@ -69,9 +76,16 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
     supportsEndFrame: false,
   },
   {
+    modelKey: 'gemini-nano-banana-3',
+    name: 'Nano Banana 3',
+    isNew: true,
+    attachments: 'references',
+    requiresStartFrame: false,
+    supportsEndFrame: false,
+  },
+  {
     modelKey: 'gemini-nano-banana-2.1',
     name: 'Nano Banana 2.1',
-    isNew: true,
     attachments: 'references',
     requiresStartFrame: false,
     supportsEndFrame: false,
@@ -86,6 +100,22 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
   {
     modelKey: 'gemini-3.1-flash-lite-image',
     name: 'Nano Banana 2 Lite',
+    attachments: 'references',
+    requiresStartFrame: false,
+    supportsEndFrame: false,
+  },
+  {
+    modelKey: 'gpt-image-2.6-sunburst',
+    name: 'GPT Image 2.6 Sunburst',
+    isNew: true,
+    attachments: 'references',
+    requiresStartFrame: false,
+    supportsEndFrame: false,
+  },
+  {
+    modelKey: 'gpt-image-2.6-flare',
+    name: 'GPT Image 2.6 Flare',
+    isNew: true,
     attachments: 'references',
     requiresStartFrame: false,
     supportsEndFrame: false,
@@ -112,6 +142,14 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
     supportsEndFrame: false,
   },
   {
+    modelKey: 'gemini-omni-1-2-flash',
+    name: 'Gemini Omni 1.2',
+    isNew: true,
+    attachments: 'seedance',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
     modelKey: 'gemini-omni-1-1-flash',
     name: 'Gemini Omni 1.1',
     // Frames ⇄ References, like Seedance: a start (+end) frame, or up to
@@ -119,6 +157,30 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
     attachments: 'seedance',
     requiresStartFrame: false,
     supportsEndFrame: true,
+  },
+  {
+    modelKey: 'kling-v4-5-preview',
+    name: 'Kling 4.5 Preview',
+    isNew: true,
+    attachments: 'frames',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
+    modelKey: 'kling-v4',
+    name: 'Kling 4',
+    isNew: true,
+    attachments: 'frames',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
+    modelKey: 'kling-v4-flash',
+    name: 'Kling 4 Flash',
+    isNew: true,
+    attachments: 'frames',
+    requiresStartFrame: false,
+    supportsEndFrame: false,
   },
   {
     modelKey: 'kling-v3-omni',
@@ -167,6 +229,14 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
     supportsEndFrame: true,
   },
   {
+    modelKey: 'dola-seedream-5-5-261028',
+    name: 'Seedream 5.5',
+    isNew: true,
+    attachments: 'references',
+    requiresStartFrame: false,
+    supportsEndFrame: false,
+  },
+  {
     modelKey: 'seedream-4-0-250828',
     name: 'Seedream 4',
     attachments: 'references',
@@ -199,6 +269,24 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
     toolOnly: true,
   },
   {
+    modelKey: 'dreamina-seedance-2-6-261215',
+    name: 'Seedance 2.6',
+    isNew: true,
+    comingSoon: true,
+    attachments: 'seedance',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
+    modelKey: 'dreamina-seedance-2-6-flash-261215',
+    name: 'Seedance 2.6 Flash',
+    isNew: true,
+    comingSoon: true,
+    attachments: 'seedance',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
     modelKey: 'dreamina-seedance-2-5-260628',
     name: 'Seedance 2.5',
     attachments: 'seedance',
@@ -208,7 +296,6 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
   {
     modelKey: 'dreamina-seedance-2-5-flash-261115',
     name: 'Seedance 2.5 Flash',
-    isNew: true,
     attachments: 'seedance',
     requiresStartFrame: false,
     supportsEndFrame: true,
@@ -230,6 +317,30 @@ export const CREATE_MODEL_DEFS: readonly CreateModelDef[] = [
   {
     modelKey: 'dreamina-seedance-2-0-mini-260615',
     name: 'Seedance 2 Mini',
+    attachments: 'seedance',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
+    modelKey: 'happy-wan',
+    name: 'Happy Wan',
+    isNew: true,
+    attachments: 'seedance',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
+    modelKey: 'happy-wan-prime',
+    name: 'Happy Wan Prime',
+    isNew: true,
+    attachments: 'seedance',
+    requiresStartFrame: false,
+    supportsEndFrame: true,
+  },
+  {
+    modelKey: 'magi-2',
+    name: 'MAGI-2',
+    isNew: true,
     attachments: 'seedance',
     requiresStartFrame: false,
     supportsEndFrame: true,
@@ -306,6 +417,8 @@ export interface CreateModelDTO {
   name: string;
   /** Picker "New" badge — see `CreateModelDef.isNew`. */
   isNew?: boolean;
+  /** A teaser: shown greyed out, never selectable, `costCredits` 0. */
+  comingSoon?: boolean;
   kind: 'image' | 'video' | 'audio';
   costCredits: number;
   maxPromptChars: number;
@@ -318,6 +431,8 @@ export interface CreateModelDTO {
    * to it so the server never has to 422.
    */
   bareStartFrameDurations?: number[];
+  /** The shorter duration list that applies while a first AND a last frame are attached (Gemini Omni 1.2). */
+  framePairDurations?: number[];
   /**
    * The length `costCredits` is quoted at. Clients need it to show the
    * same price the server will charge — without it the composer can
@@ -407,6 +522,8 @@ export interface CreateModelDTO {
    * is priced via `videoInCostCredits` (Kling) or not accepted at all.
    */
   inputVideoFactor?: number;
+  /** Feeds `resolveCreditCost.inputVideoFloorRatio` alongside `inputVideoFactor`. */
+  inputVideoFloorRatio?: number;
   /**
    * Reference VIDEO clips the model accepts (Seedance). The composer
    * gates its attachment policy and pre-checks clip durations on this;
@@ -533,6 +650,7 @@ export function buildCreateModelDTO(
     bareStartFrameDurations: caps.bareStartFrameDurations
       ? [...caps.bareStartFrameDurations]
       : undefined,
+    framePairDurations: caps.framePairDurations ? [...caps.framePairDurations] : undefined,
     defaultDuration: caps.kind === 'video' ? caps.duration?.default : undefined,
     maxImages: caps.maxImagesTotal,
     attachments: def.attachments,
@@ -560,6 +678,7 @@ export function buildCreateModelDTO(
         ? true
         : undefined,
     inputVideoFactor: caps.inputVideoDurationFactor,
+    inputVideoFloorRatio: caps.inputVideoFloorRatio,
     referenceVideo: caps.referenceVideo ? { ...caps.referenceVideo } : undefined,
     referenceAudio: caps.referenceAudio ? { ...caps.referenceAudio } : undefined,
     audioRefRequiresVisual: caps.audioRefRequiresVisual,

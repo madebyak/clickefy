@@ -182,6 +182,23 @@ export interface ModelCapabilities {
    */
   bareStartFrameDurations?: readonly number[];
 
+  /**
+   * The legal durations when BOTH a first and a last frame are attached,
+   * on models that shorten the range for that case (Gemini Omni 1.2: 3–10 s
+   * of its 3–15). Same treatment as `bareStartFrameDurations`: a 422 on
+   * submit, a filtered picker, and a clamp in the compiler for templates.
+   */
+  framePairDurations?: readonly number[];
+
+  /**
+   * Kling 4.0: sound is part of every clip and has no off switch. The
+   * text/image endpoints have no `settings.audio` field at all, and the
+   * omni endpoint's enum is `native | original`, so the adapter must leave
+   * the field out rather than send `off`. Declared with `supportsSound`
+   * absent: there is nothing for the user to toggle.
+   */
+  audioAlwaysOn?: boolean;
+
   /** Quality preset (GPT Image 2). */
   quality?: { values: readonly string[]; default: string };
 
@@ -583,6 +600,12 @@ export interface ModelCapabilities {
   inputVideoDurationFactor?: number;
 
   /**
+   * The least clip length billed, as a share of the output length. Feeds
+   * `resolveCreditCost`'s `inputVideoFloorRatio`; absent = BytePlus's 2/3.
+   */
+  inputVideoFloorRatio?: number;
+
+  /**
    * Seedream: the model's `size` field also accepts an explicit
    * `WIDTHxHEIGHT` (BytePlus "Method 2"), which is the ONLY way to pin
    * an exact aspect ratio — there is no `aspect_ratio` parameter, and a
@@ -600,6 +623,8 @@ export interface ModelCapabilities {
     maxRatio: number;
     /** Where inside the range to aim — bigger is better up to the cap. */
     targetPixels: number;
+    /** A different aim per billed tier (`config.mode`), where size is priced (Seedream 5.5). */
+    targetPixelsByMode?: Readonly<Record<string, number>>;
     /** Round both edges to this multiple. */
     divisibleBy: number;
   };
@@ -610,6 +635,11 @@ export interface ModelCapabilities {
 
 /* ── Registry ──────────────────────────────────────────────────────── */
 
+/** Every whole second from `from` to `to`, inclusive. */
+function wholeSeconds(from: number, to: number): readonly number[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+
 const GEMINI_ASPECT_RATIOS = [
   '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9',
 ] as const;
@@ -617,6 +647,8 @@ const GEMINI_ASPECT_RATIOS = [
 const GEMINI_31_FLASH_EXTRA = ['1:4', '4:1', '1:8', '8:1'] as const;
 
 const GEMINI_RESOLUTIONS = ['1K', '2K', '4K'] as const;
+/** Nano Banana 3 adds 8K. */
+const GEMINI_NB3_RESOLUTIONS = ['1K', '2K', '4K', '8K'] as const;
 const GEMINI_31_RESOLUTIONS = ['512', '1K', '2K', '4K'] as const;
 
 const IMAGEN_ASPECT_RATIOS = ['1:1', '3:4', '4:3', '9:16', '16:9'] as const;
@@ -660,6 +692,18 @@ const KLING_DURATIONS = [5, 10] as const;
 /** Kling O1 tops out at 10s, unlike the rest of the 3.0 family. */
 const KLING_O1_DURATIONS = [3, 4, 5, 6, 7, 8, 9, 10] as const;
 
+/** Kling 4.0: every whole second 3–30; 4.0 Flash stops at 20. */
+const KLING_4_DURATIONS = wholeSeconds(3, 30);
+const KLING_4_FLASH_DURATIONS = wholeSeconds(3, 20);
+const KLING_45_DURATIONS = wholeSeconds(3, 45);
+/** Kling 4.0 family, on every endpoint. */
+const KLING_4_ASPECT_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] as const;
+/**
+ * Kling 4.0 allows 26,000 characters of English or 11,000 of any other
+ * language, mixed in proportion. One number has to serve Arabic too.
+ */
+const KLING_4_MAX_PROMPT_CHARS = 11_000;
+
 const KLING_3_DURATIONS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
 
 /**
@@ -696,6 +740,9 @@ const SEEDANCE_RESOLUTIONS_SD = ['480p', '720p'] as const;
  * separately-priced tier — see `price-models-2026-08.ts`.
  */
 const SEEDANCE_RESOLUTIONS_25 = ['480p', '720p', '1080p'] as const;
+/** Seedance 2.6: no 480p. Flash stops at 1080p. */
+const SEEDANCE_RESOLUTIONS_26 = ['720p', '1080p', '4k'] as const;
+const SEEDANCE_RESOLUTIONS_26_FLASH = ['720p', '1080p'] as const;
 /** Seedance 2.0 series: [4, 15]. */
 const SEEDANCE_DURATIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
 /** Seedance 2.5: [4, 30]. */
@@ -742,6 +789,23 @@ const SEEDREAM_ASPECT_RATIOS = [
   '1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9',
 ] as const;
 
+/** Happy Wan: 2–45 s. */
+const HAPPY_WAN_DURATIONS = wholeSeconds(2, 45);
+/** One field map for Happy Wan and Happy Wan Prime: the schemas are identical (read 2026-12-16). */
+const HAPPY_WAN_INPUT: FalSpec['input'] = {
+  prompt: 'prompt',
+  aspectRatio: { field: 'aspect_ratio' },
+  mode: { field: 'resolution' },
+  duration: { field: 'duration', as: 'number' },
+  imageUrl: 'start_image_url',
+  endImageUrl: 'end_image_url',
+  referenceImages: { field: 'reference_image_urls', max: 50 },
+  referenceVideos: { field: 'reference_video_urls', max: 10 },
+  referenceAudios: { field: 'reference_audio_urls', max: 10 },
+  // Sound costs nothing extra; a silent clip is a prompt away.
+  extra: { audio: true, enable_safety_checker: true },
+};
+
 export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
   // ── Gemini (Nano Banana family) ─────────────────────────────────────
   //
@@ -782,7 +846,7 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
   // `imageConfig`: the 14 ratios below are the exact enum the API echoed
   // back, `512` is rejected ("not supported for this model"), and a 16:9
   // 1K call returned image/jpeg. Half of Nano Banana 2's per-image price
-  // ($0.0336 / $0.0504 / $0.0756 at 1K / 2K / 4K).
+  // ($0.0336 / $0.0504 / $0.113 at 1K / 2K / 4K).
   'gemini-nano-banana-2.1': {
     provider: 'gemini',
     modelKey: 'gemini-nano-banana-2.1',
@@ -805,6 +869,30 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
     modes: { values: ['1K', '2K', '4K'], default: '1K' },
     notes:
       'Successor to Nano Banana 2: better realism and text, fixed panoramic tiling, half the price. 1K–4K, 14 ratios.',
+  },
+  // Google's newest image model (GA 2026-12-08). The same request as 2.1
+  // with an 8K tier and a thinking step that runs at its MEDIUM default.
+  // $0.0336 / $0.0504 / $0.113 / $0.3402 at 1K / 2K / 4K / 8K.
+  'gemini-nano-banana-3': {
+    provider: 'gemini',
+    modelKey: 'gemini-nano-banana-3',
+    displayName: 'Nano Banana 3',
+    status: 'active',
+    kind: 'image',
+    sizing: {
+      mode: 'aspect',
+      values: [...GEMINI_ASPECT_RATIOS, ...GEMINI_31_FLASH_EXTRA],
+      resolutions: GEMINI_NB3_RESOLUTIONS,
+    },
+    outputs: { min: 1, max: 4, default: 1 },
+    refAddressing: 'ordinal',
+    // 10 object + 4 character refs.
+    maxReferences: 14,
+    maxSubjects: 14,
+    maxImagesTotal: 14,
+    maxPromptChars: 5000,
+    modes: { values: GEMINI_NB3_RESOLUTIONS, default: '1K' },
+    notes: "Google's newest image model: 1K to 8K, 14 ratios, up to 14 reference images.",
   },
   'gemini-3.1-flash-image': {
     provider: 'gemini',
@@ -1187,6 +1275,121 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
       'Kling 3.0. first_frame + optional last_frame; up to 3 library Elements (not yet wired). Native audio via settings.audio. Modes std (720p) / pro (1080p) / 4k. Text-to-video works with no input image.',
   },
 
+  // ── Kling 4.5 Preview ───────────────────────────────────────────────
+  // API beta since 2026-12-15 (docs and free probes, 2026-12-16). Text,
+  // first frame, or first + last frame on `/text-to-video` and
+  // `/image-to-video`; there is no omni endpoint, and `refer_image` and
+  // `element` are refused, so no references of any kind. 480p or 1080p.
+  // The docs list no sound setting, so none is sent or offered.
+  // Not wired: `/draft-to-video`, which re-renders a 480p take at 1080p.
+  'kling-v4-5-preview': {
+    provider: 'kling',
+    modelKey: 'kling-v4-5-preview',
+    apiModelId: 'kling-4.5-preview',
+    klingApi2: true,
+    displayName: 'Kling 4.5 Preview',
+    status: 'preview',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: KLING_4_ASPECT_RATIOS },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: KLING_45_DURATIONS, default: 5 },
+    negativePrompt: false,
+    refAddressing: 'at',
+    maxReferences: 0,
+    maxSubjects: 2,
+    maxImagesTotal: 2,
+    acceptsStartEndImage: true,
+    audioAlwaysOn: true,
+    acceptedImageMimes: KLING_IMAGE_MIMES,
+    imageConstraints: KLING_IMAGE_CONSTRAINTS,
+    maxInputBytes: { image: 30 * 1024 * 1024 },
+    modes: {
+      values: ['480p', 'pro'],
+      default: 'pro',
+      labels: { '480p': '480p', pro: '1080p' },
+    },
+    // 52,000 characters in English, 22,000 otherwise; the lower one holds
+    // for every language.
+    maxPromptChars: 22_000,
+    notes:
+      'Kling 4.5 Preview (beta): 3–45 s at 480p or 1080p, from text, a start frame, or a start + end frame. No references.',
+  },
+
+  // ── Kling 4.0 ───────────────────────────────────────────────────────
+  // One model on `/omni-video/kling-4.0`, which covers text, first/last
+  // frame, reference images and reference clips in one shape (docs read
+  // 2026-12-16). Against 3.0 Omni: up to 30 s, up to five reference clips
+  // (30 s in all), frames and references can be combined, six ratios, and
+  // NO `multi_shot` field and NO way to turn sound off.
+  // Not wired: HDR, middle frames, Elements, voices, base_video editing.
+  'kling-v4': {
+    provider: 'kling',
+    modelKey: 'kling-v4',
+    apiModelId: 'kling-4.0',
+    klingApi2: true,
+    klingEndpoint: 'omni',
+    displayName: 'Kling 4.0',
+    status: 'active',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: KLING_4_ASPECT_RATIOS },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: KLING_4_DURATIONS, default: 5 },
+    negativePrompt: false,
+    refAddressing: 'at',
+    maxReferences: 10,
+    maxSubjects: 2,
+    maxImagesTotal: 10,
+    acceptsStartEndImage: true,
+    referenceVideo: { max: 5, maxTotalSeconds: 30, minClipSeconds: 3, maxClipSeconds: 30 },
+    audioAlwaysOn: true,
+    // With a clip attached Kling bills output + input seconds at the lower
+    // `_videoin` rate, the input counting for at least the output length.
+    inputVideoDurationFactor: 1.0,
+    inputVideoFloorRatio: 1,
+    acceptedImageMimes: KLING_IMAGE_MIMES,
+    imageConstraints: KLING_IMAGE_CONSTRAINTS,
+    maxInputBytes: { image: 30 * 1024 * 1024, video: 200 * 1024 * 1024 },
+    modes: {
+      values: ['std', 'pro', '4k'],
+      default: 'pro',
+      labels: { std: '720p', pro: '1080p', '4k': '4K' },
+    },
+    maxPromptChars: KLING_4_MAX_PROMPT_CHARS,
+    notes:
+      'Kling 4.0: 3–30 s with sound, first + last frame, up to 10 reference images and 5 reference clips. 720p / 1080p / 4K.',
+  },
+  'kling-v4-flash': {
+    provider: 'kling',
+    modelKey: 'kling-v4-flash',
+    apiModelId: 'kling-4.0-flash',
+    klingApi2: true,
+    klingEndpoint: 'omni',
+    displayName: 'Kling 4.0 Flash',
+    status: 'active',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: KLING_4_ASPECT_RATIOS },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: KLING_4_FLASH_DURATIONS, default: 5 },
+    negativePrompt: false,
+    refAddressing: 'at',
+    maxReferences: 10,
+    // `last_frame` is not in this endpoint's enum.
+    maxSubjects: 1,
+    maxImagesTotal: 10,
+    acceptsStartEndImage: false,
+    referenceVideo: { max: 5, maxTotalSeconds: 20, minClipSeconds: 3, maxClipSeconds: 20 },
+    audioAlwaysOn: true,
+    inputVideoDurationFactor: 1.0,
+    inputVideoFloorRatio: 1,
+    acceptedImageMimes: KLING_IMAGE_MIMES,
+    imageConstraints: KLING_IMAGE_CONSTRAINTS,
+    maxInputBytes: { image: 30 * 1024 * 1024, video: 200 * 1024 * 1024 },
+    modes: { values: ['std'], default: 'std', labels: { std: '720p' } },
+    maxPromptChars: KLING_4_MAX_PROMPT_CHARS,
+    notes:
+      'The fast, cheaper Kling 4.0: 720p, 3–20 s with sound, start frame, up to 10 reference images and 5 reference clips. No end frame.',
+  },
+
   // ── Kling 3.0 Turbo ─────────────────────────────────────────────────
   // The cheapest, most constrained member of the 3.0 family: its
   // `contents[]` accepts ONLY `prompt` and `first_frame`. No last frame,
@@ -1475,6 +1678,189 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
     notes:
       'BytePlus Seedance 2.5 Flash. The fast, cheaper tier of 2.5: up to 30s, 480p/720p, up to 10 reference images plus reference video (<=5, <=30s total) and reference audio (<=5 clips, <=30s total). No 1080p, no Draft mode. Billed per second of output.',
   },
+  // ── Seedance 2.6 and 2.6 Flash ─────────────────────────────────────
+  // ModelArk, 2026-12-15. 2.5's request surface (text, frames, omni
+  // reference, edit, extend, sound, 4–30 s) with no 480p tier; 2.6 adds
+  // 4K. BytePlus has not published the reference limits, so these are the
+  // 2.5 / 2.5 Flash budgets, which no newer model has gone below.
+  // Draft mode is listed for 2.6 without its tiers, so it is left off.
+  // Until the account activates them every request is a 404 `ModelNotOpen`.
+  'dreamina-seedance-2-6-261215': {
+    provider: 'seedance',
+    modelKey: 'dreamina-seedance-2-6-261215',
+    displayName: 'Seedance 2.6',
+    status: 'preview',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: SEEDANCE_ASPECT_RATIOS, resolutions: SEEDANCE_RESOLUTIONS_26 },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: SEEDANCE_25_DURATIONS, default: 5 },
+    refAddressing: 'ordinal',
+    maxReferences: 30,
+    maxSubjects: 2,
+    maxImagesTotal: 30,
+    acceptsStartEndImage: true,
+    supportsSound: true,
+    inputVideoDurationFactor: 1.0,
+    imageConstraints: SEEDANCE_IMAGE_CONSTRAINTS,
+    referenceVideo: { max: 10, maxTotalSeconds: 30, minClipSeconds: 2, maxClipSeconds: 30 },
+    referenceAudio: { max: 10, maxTotalSeconds: 30, minClipSeconds: 2, maxClipSeconds: 30 },
+    framesRatioAdaptiveOnly: true,
+    supportsOmniTaskType: true,
+    modes: { values: SEEDANCE_RESOLUTIONS_26, default: '720p', labels: { '4k': '4K' } },
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
+    notes:
+      'BytePlus Seedance 2.6. Up to 30 s at 720p / 1080p / 4K, with reference images, video and audio, edit and extend. No 480p.',
+  },
+  'dreamina-seedance-2-6-flash-261215': {
+    provider: 'seedance',
+    modelKey: 'dreamina-seedance-2-6-flash-261215',
+    displayName: 'Seedance 2.6 Flash',
+    status: 'preview',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: SEEDANCE_ASPECT_RATIOS, resolutions: SEEDANCE_RESOLUTIONS_26_FLASH },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: SEEDANCE_25_DURATIONS, default: 5 },
+    refAddressing: 'ordinal',
+    maxReferences: 10,
+    maxSubjects: 2,
+    maxImagesTotal: 10,
+    acceptsStartEndImage: true,
+    supportsSound: true,
+    inputVideoDurationFactor: 1.0,
+    imageConstraints: SEEDANCE_IMAGE_CONSTRAINTS,
+    referenceVideo: { max: 5, maxTotalSeconds: 30, minClipSeconds: 2, maxClipSeconds: 30 },
+    referenceAudio: { max: 5, maxTotalSeconds: 30, minClipSeconds: 2, maxClipSeconds: 30 },
+    framesRatioAdaptiveOnly: true,
+    supportsOmniTaskType: true,
+    modes: { values: SEEDANCE_RESOLUTIONS_26_FLASH, default: '720p' },
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
+    notes: 'The fast, cheaper tier of Seedance 2.6: 720p / 1080p, up to 30 s. No 480p, no 4K.',
+  },
+
+  // ── fal: Happy Wan (Alibaba) and MAGI-2 (Sand AI) ───────────────────
+  // Spec-driven, so the generic fal compiler builds them. They live here
+  // rather than as database rows because the roster's "New" badge and the
+  // tests both need a code entry.
+  'happy-wan': {
+    provider: 'fal',
+    modelKey: 'happy-wan',
+    displayName: 'Happy Wan',
+    status: 'active',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: SEEDANCE_ASPECT_RATIOS },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: HAPPY_WAN_DURATIONS, default: 5 },
+    // The endpoint reads "Image 1" / "Video 1" in the prompt, which is the
+    // prose form our tokens translate to.
+    refAddressing: 'ordinal',
+    // The API takes 50; 30 is the most any of our models offers.
+    maxReferences: 30,
+    maxSubjects: 2,
+    maxImagesTotal: 30,
+    acceptsStartEndImage: true,
+    // With a frame attached the clip keeps the frame's own shape.
+    framesRatioAdaptiveOnly: true,
+    referenceVideo: { max: 10, maxTotalSeconds: 45, minClipSeconds: 2, maxClipSeconds: 45 },
+    referenceAudio: { max: 10, maxTotalSeconds: 45, minClipSeconds: 2, maxClipSeconds: 45 },
+    maxInputBytes: { video: 100 * 1024 * 1024, audio: 15 * 1024 * 1024 },
+    // A reference clip's seconds are billed on top of the output, at its
+    // real length (no minimum).
+    inputVideoDurationFactor: 1.0,
+    inputVideoFloorRatio: 0,
+    // The API takes 25,000; same ceiling as Seedance, for the same reason.
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
+    modes: { values: ['480p', '720p', '1080p'], default: '720p' },
+    fal: {
+      endpoints: {
+        text: 'alibaba/happy-wan/text-to-video',
+        image: 'alibaba/happy-wan/image-to-video',
+        reference: 'alibaba/happy-wan/reference-to-video',
+      },
+      input: HAPPY_WAN_INPUT,
+    },
+    notes: 'Alibaba Happy Wan: 2–45 s with sound, frames, or up to 30 images, 10 clips and 10 audio references.',
+  },
+  'happy-wan-prime': {
+    provider: 'fal',
+    modelKey: 'happy-wan-prime',
+    displayName: 'Happy Wan Prime',
+    status: 'active',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: SEEDANCE_ASPECT_RATIOS },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: HAPPY_WAN_DURATIONS, default: 5 },
+    // The endpoint reads "Image 1" / "Video 1" in the prompt, which is the
+    // prose form our tokens translate to.
+    refAddressing: 'ordinal',
+    // The API takes 50; 30 is the most any of our models offers.
+    maxReferences: 30,
+    maxSubjects: 2,
+    maxImagesTotal: 30,
+    acceptsStartEndImage: true,
+    // With a frame attached the clip keeps the frame's own shape.
+    framesRatioAdaptiveOnly: true,
+    referenceVideo: { max: 10, maxTotalSeconds: 45, minClipSeconds: 2, maxClipSeconds: 45 },
+    referenceAudio: { max: 10, maxTotalSeconds: 45, minClipSeconds: 2, maxClipSeconds: 45 },
+    maxInputBytes: { video: 100 * 1024 * 1024, audio: 15 * 1024 * 1024 },
+    // A reference clip's seconds are billed on top of the output, at its
+    // real length (no minimum).
+    inputVideoDurationFactor: 0.6,
+    inputVideoFloorRatio: 0,
+    // The API takes 25,000; same ceiling as Seedance, for the same reason.
+    maxPromptChars: SEEDANCE_MAX_PROMPT_CHARS,
+    modes: { values: ['480p', '720p', '1080p'], default: '720p' },
+    fal: {
+      endpoints: {
+        text: 'alibaba/happy-wan/prime/text-to-video',
+        image: 'alibaba/happy-wan/prime/image-to-video',
+        reference: 'alibaba/happy-wan/prime/reference-to-video',
+      },
+      input: HAPPY_WAN_INPUT,
+    },
+    notes: 'The same Happy Wan, rendered faster, at a higher price per second.',
+  },
+  'magi-2': {
+    provider: 'fal',
+    modelKey: 'magi-2',
+    displayName: 'MAGI-2',
+    status: 'active',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: ['16:9', '9:16', '4:3', '3:4', '21:9', '1:1'] },
+    outputs: { min: 1, max: 1, default: 1 },
+    duration: { values: wholeSeconds(4, 30), default: 5 },
+    refAddressing: 'ordinal',
+    maxReferences: 10,
+    maxSubjects: 2,
+    maxImagesTotal: 10,
+    acceptsStartEndImage: true,
+    // Reference clips are not billed, so no `inputVideoDurationFactor`.
+    referenceVideo: { max: 5, maxTotalSeconds: 30, minClipSeconds: 2, maxClipSeconds: 30 },
+    referenceAudio: { max: 5, maxTotalSeconds: 30, minClipSeconds: 2, maxClipSeconds: 30 },
+    maxPromptChars: 15_000,
+    // One fixed output size; the single tier exists so the picker says so.
+    modes: { values: ['1080p'], default: '1080p' },
+    fal: {
+      endpoints: {
+        text: 'sand-ai/magi-2/text-to-video',
+        image: 'sand-ai/magi-2/image-to-video',
+        reference: 'sand-ai/magi-2/reference-to-video',
+      },
+      input: {
+        prompt: 'prompt',
+        aspectRatio: { field: 'aspect_ratio' },
+        duration: { field: 'duration', as: 'number' },
+        imageUrl: 'image_url',
+        endImageUrl: 'end_image_url',
+        referenceImages: { field: 'reference_image_urls', max: 10 },
+        referenceVideos: { field: 'reference_video_urls', max: 5 },
+        referenceAudios: { field: 'reference_audio_urls', max: 5 },
+        seed: 'seed',
+        extra: { generate_audio: true, enable_safety_checker: true },
+      },
+    },
+    notes: 'Sand AI MAGI-2: 1080p with sound, 4–30 s, frames or up to 10 images, 5 clips and 5 audio references.',
+  },
+
   // Cheapest tier of the 2.0 line. Same parameter surface as Fast.
   'dreamina-seedance-2-0-mini-260615': {
     provider: 'seedance',
@@ -1603,6 +1989,44 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
     supportsOutputFormat: true,
     notes:
       'Top Seedream: strongest quality/instruction-following. 1K-2K only (no 4K), max 10 refs, input images billed from the 2nd. Supports layer decomposition (not wired).',
+  },
+  // Seedream 5.5 (ModelArk, activated on our account; limits probed
+  // 2026-12-16). Takes 5.0 Pro's request. Two things differ:
+  //   - the pixel ceiling is 8,294,400, so true 4K (3840x2160) is
+  //     reachable, but ONLY as an exact size: the `4K` keyword is refused.
+  //   - price is banded by output pixels ($0.035 up to 4.62 MP, $0.079
+  //     above) and every input image bills $0.008.
+  'dola-seedream-5-5-261028': {
+    provider: 'seedance',
+    modelKey: 'dola-seedream-5-5-261028',
+    displayName: 'Seedream 5.5',
+    status: 'active',
+    kind: 'image',
+    sizing: {
+      mode: 'aspect',
+      values: SEEDREAM_ASPECT_RATIOS,
+      resolutions: ['1K', '1.5K', '2K'],
+      defaultResolution: '2K',
+    },
+    pixelSizing: {
+      minPixels: 921_600,
+      maxPixels: 8_294_400,
+      minRatio: 1 / 16,
+      maxRatio: 16,
+      targetPixels: 4_194_304,
+      targetPixelsByMode: { '2K': 4_194_304, '4K': 8_294_400 },
+      divisibleBy: 16,
+    },
+    // No `sequential_image_generation`, as on 5.0 Pro.
+    outputs: { min: 1, max: 1, default: 1 },
+    refAddressing: 'ordinal',
+    maxReferences: 10,
+    maxSubjects: 10,
+    maxImagesTotal: 10,
+    maxPromptChars: 5000,
+    supportsOutputFormat: true,
+    modes: { values: ['2K', '4K'], default: '2K' },
+    notes: 'Newest Seedream: 2K or true 4K, up to 10 reference images (each one is billed).',
   },
   'seedream-5-0-260128': {
     provider: 'seedance',
@@ -1850,6 +2274,68 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
     },
     notes: "OpenAI's fast everyday image model (Sept 2026). Same token prices, lower latency.",
   },
+  'gpt-image-2.6-sunburst': {
+    provider: 'openai',
+    modelKey: 'gpt-image-2.6-sunburst',
+    // OpenAI publishes no dated snapshot for 2.6 yet, so the alias is the
+    // only id there is. Pin one here as soon as it exists.
+    displayName: 'GPT Image 2.6 Sunburst',
+    status: 'active',
+    kind: 'image',
+    sizing: {
+      mode: 'pixels',
+      presets: ['1024x1024', '1536x1024', '1024x1536'],
+      aspectRatios: OPENAI_ASPECT_RATIOS,
+      divisibleBy: 16,
+      maxEdge: 3840,
+      minPixels: 655_360,
+      maxPixels: 8_294_400,
+    },
+    outputs: { min: 1, max: 1, default: 1 },
+    quality: { values: ['low', 'medium', 'high'], default: 'medium' },
+    refAddressing: 'ordinal',
+    maxReferences: 16,
+    maxSubjects: 16,
+    maxImagesTotal: 16,
+    maxPromptChars: 5000,
+    modes: {
+      values: ['low', 'medium', 'high'],
+      default: 'medium',
+      labels: { low: 'Draft', medium: 'Standard', high: 'High' },
+    },
+    notes: "OpenAI's most capable image model (Dec 2026), for detailed work and editing.",
+  },
+  'gpt-image-2.6-flare': {
+    provider: 'openai',
+    modelKey: 'gpt-image-2.6-flare',
+    // OpenAI publishes no dated snapshot for 2.6 yet, so the alias is the
+    // only id there is. Pin one here as soon as it exists.
+    displayName: 'GPT Image 2.6 Flare',
+    status: 'active',
+    kind: 'image',
+    sizing: {
+      mode: 'pixels',
+      presets: ['1024x1024', '1536x1024', '1024x1536'],
+      aspectRatios: OPENAI_ASPECT_RATIOS,
+      divisibleBy: 16,
+      maxEdge: 3840,
+      minPixels: 655_360,
+      maxPixels: 8_294_400,
+    },
+    outputs: { min: 1, max: 1, default: 1 },
+    quality: { values: ['low', 'medium', 'high'], default: 'medium' },
+    refAddressing: 'ordinal',
+    maxReferences: 16,
+    maxSubjects: 16,
+    maxImagesTotal: 16,
+    maxPromptChars: 5000,
+    modes: {
+      values: ['low', 'medium', 'high'],
+      default: 'medium',
+      labels: { low: 'Draft', medium: 'Standard', high: 'High' },
+    },
+    notes: "OpenAI's fast everyday image model (Dec 2026). Same token prices, lower latency.",
+  },
 
   // ── Google video ────────────────────────────────────────────────────
   /**
@@ -1865,6 +2351,34 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
    * (1,931 and 5,792 video tokens per second at $17.50/M); 1080p and 4K
    * are offered once their token rates are measured on the smoke test.
    */
+  // Placed above 1.1's entry; see the note on `gemini-omni-1-1-flash`.
+  'gemini-omni-1-2-flash': {
+    provider: 'gemini',
+    modelKey: 'gemini-omni-1-2-flash',
+    apiModelId: 'gemini-omni-1.2-flash',
+    displayName: 'Gemini Omni 1.2',
+    status: 'active',
+    kind: 'video',
+    sizing: { mode: 'aspect', values: ['16:9', '9:16'] },
+    outputs: { min: 1, max: 1, default: 1 },
+    // Unlike 1.1, the length is a request field (`response_format.duration`),
+    // so this model prices by the second like every other one.
+    duration: { values: wholeSeconds(3, 15), default: 5 },
+    framePairDurations: wholeSeconds(3, 10),
+    refAddressing: 'ordinal',
+    maxReferences: 6,
+    maxSubjects: 2,
+    maxImagesTotal: 6,
+    acceptsStartEndImage: true,
+    maxPromptChars: 5000,
+    modes: {
+      values: ['360p', '720p', '1080p', '4k'],
+      default: '720p',
+      labels: { '4k': '4K' },
+    },
+    notes:
+      'Google video with native audio, 3–15 s, up to 6 reference images. 1080p and 4K are upscaled from 720p. Replaces Omni 1.1.',
+  },
   'gemini-omni-1-1-flash': {
     provider: 'gemini',
     modelKey: 'gemini-omni-1-1-flash',

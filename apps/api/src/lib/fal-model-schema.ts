@@ -60,6 +60,8 @@ export const falSpecSchema = z
           style: z.enum(['array', 'indexed']).optional(),
         })
         .optional(),
+      referenceVideos: z.object({ field: z.string().min(1), max: z.number().int().min(1).max(10) }).optional(),
+      referenceAudios: z.object({ field: z.string().min(1), max: z.number().int().min(1).max(10) }).optional(),
       numOutputs: z.string().min(1).optional(),
       seed: z.string().min(1).optional(),
       extra: z.record(z.string(), z.unknown()).optional(),

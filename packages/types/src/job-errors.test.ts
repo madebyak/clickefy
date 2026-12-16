@@ -103,6 +103,7 @@ describe('explainProviderError', () => {
       explainProviderError('fal 403 https://queue.fal.run/fal-ai/bytedance-upscaler/upscale/video: {"detail":"User is locked. Reason: Exhausted balance. Top up your balance at fal.ai/dashboard/billing."}')?.reason,
     ).toBe('system');
     expect(explainProviderError('fal 403 …/requests/<id>: {"detail":"User is locked. Reason: TOP_UP."}')?.reason).toBe('system');
+    expect(explainProviderError('Kling API 2.0 error code=1102 message=Account balance not enough')?.reason).toBe('system');
   });
 
   it('leaves the truly unknown unexplained', () => {

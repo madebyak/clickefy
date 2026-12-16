@@ -34,7 +34,7 @@ import { ToolModal } from "@/components/tools/tool-modal";
 import { useStudioMaybe } from "@/components/studio/studio-context";
 import { useModels } from "@/lib/use-models";
 import { getSDK } from "@/lib/api";
-import { JobSubmissionError, RateLimitedError } from "@clickfy/sdk";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 import type { GenModel } from "@clickfy/sdk";
 import { bitDepthAllowed, upscalePriceKey } from "@clickfy/types";
 import type {
@@ -124,6 +124,7 @@ export function UpscaleModal({
   onClose: () => void;
 }) {
   const t = useTranslations("tools");
+  const showSubmitError = useSubmitErrorToast();
   const studio = useStudioMaybe();
   // `allModels`, not `models`: these are deliberately absent from the
   // composer's picker, and their prices still have to come from the
@@ -329,15 +330,7 @@ export function UpscaleModal({
       toast.success(t("upscaleStarted"));
       onClose();
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") {
-        toast.error(t("insufficientCredits"));
-      } else if (err instanceof RateLimitedError) {
-        toast.error(t("rateLimited", { seconds: err.retryAfterSeconds }));
-      } else if (err instanceof JobSubmissionError && err.httpStatus === 422 && err.message) {
-        toast.error(err.message);
-      } else {
-        toast.error(t("submitFailed"));
-      }
+      showSubmitError(err);
     } finally {
       setSubmitting(false);
     }

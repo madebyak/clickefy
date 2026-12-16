@@ -12,10 +12,10 @@ import { useTranslations } from "next-intl";
 import { useRouter, Link } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Lightning, Sparkle } from "@phosphor-icons/react";
-import { JobSubmissionError, RateLimitedError } from "@clickfy/sdk";
 import type { JobInputValue } from "@clickfy/types";
 import { useTemplate } from "@/lib/use-templates";
 import { useStudio } from "@/components/studio/studio-context";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 import { InputField, type FieldState } from "@/components/templates/input-field";
 import { TemplatePreview } from "@/components/templates/template-preview";
 
@@ -23,6 +23,7 @@ const SUPPORTED = new Set(["text", "textarea", "select", "image", "video"]);
 
 export default function TemplateRunPage() {
   const t = useTranslations("templates");
+  const showSubmitError = useSubmitErrorToast();
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
   const templateQuery = useTemplate(id);
@@ -67,13 +68,7 @@ export default function TemplateRunPage() {
       toast.success(t("runStarted"));
       router.push("/create");
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") {
-        toast.error(t("insufficientCredits"));
-      } else if (err instanceof RateLimitedError) {
-        toast.error(t("rateLimited", { seconds: err.retryAfterSeconds }));
-      } else {
-        toast.error(t("runFailed"));
-      }
+      showSubmitError(err);
     } finally {
       setSubmitting(false);
     }

@@ -34,7 +34,8 @@ import {
   UploadSimple,
   VideoCamera,
 } from "@phosphor-icons/react";
-import { JobSubmissionError, RateLimitedError, type CreateToolInput } from "@clickfy/sdk";
+import type { CreateToolInput } from "@clickfy/sdk";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 import { getSDK } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useModels } from "@/lib/use-models";
@@ -104,6 +105,7 @@ export function CameraAngleModal({
   onClose: () => void;
 }) {
   const t = useTranslations("tools");
+  const showSubmitError = useSubmitErrorToast();
   const studio = useStudioMaybe();
   const { models } = useModels("image");
   // The tool's model is a server decision; the roster is read only to
@@ -250,15 +252,7 @@ export function CameraAngleModal({
       toast.success(t("cameraStarted"));
       onClose();
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") {
-        toast.error(t("insufficientCredits"));
-      } else if (err instanceof RateLimitedError) {
-        toast.error(t("rateLimited", { seconds: err.retryAfterSeconds }));
-      } else if (err instanceof JobSubmissionError && err.httpStatus === 422 && err.message) {
-        toast.error(err.message);
-      } else {
-        toast.error(t("submitFailed"));
-      }
+      showSubmitError(err);
     } finally {
       setSubmitting(false);
     }

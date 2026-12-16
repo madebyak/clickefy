@@ -759,6 +759,9 @@ export type JobSubmissionErrorCode =
   | 'unsupported_mime'
   | 'aspect_not_allowed'
   | 'insufficient_credits'
+  /** Credit-pack credits only, and no active subscription to spend them with. */
+  | 'topup_locked'
+  | 'rate_limited'
   | 'unauthenticated'
   | 'r2_not_configured'
   // Draft mode (`POST /v1/jobs/create` with `draft` / `fromDraftJobId`).

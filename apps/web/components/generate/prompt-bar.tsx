@@ -48,8 +48,7 @@ import {
   type ReferencePromptInputHandle,
 } from "@/components/generate/reference-prompt-input";
 import type { GenModel } from "@clickfy/sdk";
-import { JobSubmissionError, RateLimitedError } from "@clickfy/sdk";
-import { describeJobError, SUBMIT_CODE_REASON } from "@/lib/job-error-copy";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 import { cn } from "@/lib/utils";
 import { useModels } from "@/lib/use-models";
 import {
@@ -728,7 +727,7 @@ export function PromptBar({
   animatedPlaceholder?: boolean;
 } = {}) {
   const t = useTranslations("promptbar");
-  const tStudio = useTranslations("studio");
+  const showSubmitError = useSubmitErrorToast();
   const compact = size === "compact";
   // Class overrides rather than conditional markup: `cn` runs tailwind-merge,
   // so these reliably beat the base utilities they conflict with.
@@ -1659,25 +1658,7 @@ export function PromptBar({
       });
       toast.success(t("generationStarted", { count }));
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") {
-        toast.error(t("insufficientCredits"));
-      } else if (err instanceof RateLimitedError) {
-        toast.error(t("rateLimited", { seconds: err.retryAfterSeconds }));
-      } else if (err instanceof JobSubmissionError && err.httpStatus === 422 && err.message) {
-        // Validation refusals carry a human sentence from the server. The
-        // ones that measure something (an image's pixels, the prompt's
-        // length) share the failed-job vocabulary, so they read in the
-        // viewer's language with the real numbers; the rest show the
-        // server's own sentence, still far better than the generic line.
-        const reason = SUBMIT_CODE_REASON[err.code];
-        toast.error(
-          reason
-            ? describeJobError(tStudio, { reason, params: err.details as Record<string, string | number | undefined> }).body
-            : err.message,
-        );
-      } else {
-        toast.error(t("submitFailed"));
-      }
+      showSubmitError(err);
     } finally {
       setSubmitting(false);
     }

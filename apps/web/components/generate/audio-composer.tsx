@@ -24,6 +24,7 @@ import { toast } from "sonner";
 
 import type { AudioVoice, GenModel, JobInputValue } from "@clickfy/sdk";
 import { JobSubmissionError } from "@clickfy/sdk";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 
 import { Modal } from "@/components/ui/modal";
 import { CreateVoiceModal } from "@/components/generate/create-voice-modal";
@@ -318,6 +319,7 @@ function Slider({ label, value, min, max, step, onChange, hint }: { label: strin
  */
 export function AudioComposer({ embedded = false, active = true }: { embedded?: boolean; active?: boolean } = {}) {
   const t = useTranslations("audio");
+  const showSubmitError = useSubmitErrorToast();
   const { startGeneration, pendingSetup, clearPendingSetup, voiceSourceRequest, clearVoiceSourceRequest } = useStudio();
   const { models, isLoading: modelsLoading } = useModels("audio");
   const voicesQuery = useVoices();
@@ -481,8 +483,9 @@ export function AudioComposer({ embedded = false, active = true }: { embedded?: 
       });
       toast.success(t("queued"));
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") toast.error(t("insufficientCredits"));
-      else toast.error(err instanceof Error ? err.message : t("failed"));
+      // The voice changer uploads first; an upload failure carries its own sentence.
+      const uploadMessage = err instanceof Error && !(err instanceof JobSubmissionError) ? err.message : "";
+      showSubmitError(err, { fallback: uploadMessage || t("failed") });
     } finally {
       setBusy(false);
     }

@@ -17,7 +17,7 @@ import { useAuth } from "@clerk/nextjs";
 import { FilmSlate, Plus, X } from "@phosphor-icons/react";
 import { toast } from "sonner";
 
-import { JobSubmissionError, RateLimitedError } from "@clickfy/sdk";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 
 import { ToolModal } from "@/components/tools/tool-modal";
 import { useStudioMaybe } from "@/components/studio/studio-context";
@@ -37,6 +37,7 @@ type Picked = {
 
 export function AdModal({ onClose }: { onClose: () => void }) {
   const t = useTranslations("tools");
+  const showSubmitError = useSubmitErrorToast();
   const studio = useStudioMaybe();
   const { isLoaded, isSignedIn } = useAuth();
   const quote = useQuery({
@@ -104,10 +105,7 @@ export function AdModal({ onClose }: { onClose: () => void }) {
       toast.success(t("adStarted"));
       onClose();
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") toast.error(t("insufficientCredits"));
-      else if (err instanceof RateLimitedError) toast.error(t("rateLimited", { seconds: err.retryAfterSeconds }));
-      else if (err instanceof JobSubmissionError && err.message) toast.error(err.message);
-      else toast.error(t("submitFailed"));
+      showSubmitError(err);
     } finally {
       setSubmitting(false);
     }

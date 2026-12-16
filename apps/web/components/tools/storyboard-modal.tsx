@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Plus, Sparkle, SquaresFour, X } from "@phosphor-icons/react";
-import { JobSubmissionError, RateLimitedError } from "@clickfy/sdk";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 import type { CreateToolInput } from "@clickfy/sdk";
 import { cn } from "@/lib/utils";
 import { getSDK } from "@/lib/api";
@@ -79,6 +79,7 @@ const STYLE_LABEL_KEY: Record<Style, string> = {
 
 export function StoryboardModal({ onClose }: { onClose: () => void }) {
   const t = useTranslations("tools");
+  const showSubmitError = useSubmitErrorToast();
   const studio = useStudioMaybe();
   const { models } = useModels("image");
   // Mirrors TOOL_MODELS.storyboard in providers/tool-prompts.ts
@@ -156,15 +157,7 @@ export function StoryboardModal({ onClose }: { onClose: () => void }) {
       toast.success(t("storyboardStarted"));
       onClose();
     } catch (err) {
-      if (err instanceof JobSubmissionError && err.code === "insufficient_credits") {
-        toast.error(t("insufficientCredits"));
-      } else if (err instanceof RateLimitedError) {
-        toast.error(t("rateLimited", { seconds: err.retryAfterSeconds }));
-      } else if (err instanceof JobSubmissionError && err.httpStatus === 422 && err.message) {
-        toast.error(err.message);
-      } else {
-        toast.error(t("submitFailed"));
-      }
+      showSubmitError(err);
     } finally {
       setSubmitting(false);
     }

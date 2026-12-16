@@ -38,6 +38,7 @@ import { useTimeLabel } from "@/lib/time-label";
 import { describeJobError } from "@/lib/job-error-copy";
 import { Modal } from "@/components/ui/modal";
 import { JobSubmissionError } from "@clickfy/sdk";
+import { useSubmitErrorToast } from "@/lib/use-submit-error";
 
 const GRID_SIZE_STORAGE_KEY = "clickefy:studio:gridSize";
 
@@ -396,6 +397,7 @@ export function Workspace({ kind }: { kind: "image" | "video" | "audio" }) {
   // the request is just the draft's job and model; it files into this
   // project and shows as a pending tile like any other generation.
   const [finalizingAssetId, setFinalizingAssetId] = useState<string | null>(null);
+  const showSubmitError = useSubmitErrorToast();
   const handleMakeFinal = useCallback(
     async (a: Asset) => {
       if (!a.draft || finalizingAssetId) return;
@@ -408,20 +410,18 @@ export function Workspace({ kind }: { kind: "image" | "video" | "audio" }) {
         });
         toast.success(t("finalStarted"));
       } catch (err) {
-        if (err instanceof JobSubmissionError && err.code === "insufficient_credits") {
-          toast.error(t("finalInsufficientCredits"));
-        } else if (err instanceof JobSubmissionError && err.code === "draft_already_finalized") {
+        if (err instanceof JobSubmissionError && err.code === "draft_already_finalized") {
           toast.info(t("finalAlreadyRequested"));
         } else if (err instanceof JobSubmissionError && err.code === "draft_expired") {
           toast.error(t("draftExpired"));
         } else {
-          toast.error(t("finalFailed"));
+          showSubmitError(err, { fallback: t("finalFailed") });
         }
       } finally {
         setFinalizingAssetId(null);
       }
     },
-    [finalizingAssetId, startGeneration, t],
+    [finalizingAssetId, showSubmitError, startGeneration, t],
   );
 
   // Which asset the details slide-over is showing, if any.

@@ -11,7 +11,7 @@
 
 import type { TFunction } from 'i18next';
 
-import { isJobErrorReason, type JobErrorReason } from '@clickfy/types';
+import { isJobErrorReason, isSafetyReason, type JobErrorReason } from '@clickfy/types';
 
 export interface JobErrorInput {
   errorReason?: string;
@@ -28,6 +28,10 @@ export interface JobErrorCopy {
   fixable: boolean;
   /** Appended line when the credits came back. */
   refundedLine?: string;
+  /** A safety refusal: offer the Content Policy beside it. */
+  policy: boolean;
+  /** The label for that link. */
+  policyLabel: string;
 }
 
 const K = 'create:jobError';
@@ -50,7 +54,14 @@ export function describeJobError(t: TFunction, input: JobErrorInput): JobErrorCo
     ? input.errorReason
     : undefined;
   if (!reason) {
-    return { title: t(`${K}.unknownTitle`), body: t(`${K}.unknownBody`), fixable: false, refundedLine };
+    return {
+      title: t(`${K}.unknownTitle`),
+      body: t(`${K}.unknownBody`),
+      fixable: false,
+      refundedLine,
+      policy: false,
+      policyLabel: t(`${K}.policyLink`),
+    };
   }
   const p = input.errorParams ?? {};
   const item = localisedItem(t, p.item, p.kind);
@@ -83,7 +94,7 @@ export function describeJobError(t: TFunction, input: JobErrorInput): JobErrorCo
     default:
       body = t(`${K}.${reason}.body`, { item, max: max ?? 1080 });
   }
-  return { title, body, fixable, refundedLine };
+  return { title, body, fixable, refundedLine, policy: isSafetyReason(reason), policyLabel: t(`${K}.policyLink`) };
 }
 
 /** Submit-time refusals (HTTP 422) that carry the same specifics as a failed job. */

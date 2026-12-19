@@ -4,6 +4,11 @@
  * 5.1.2(i) / Google Play AI policy: names the providers, links to the full
  * AI & Data policy, and requires an explicit "Agree & Continue".
  *
+ * The same tap is the user's agreement to the Content Policy and their
+ * confirmation that they may use any photo of a person they upload (App
+ * Store 1.2 asks AI apps for a consent requirement); the policy is one
+ * tap away from here.
+ *
  * Presentation is a bottom sheet built on React Native's `Modal` (no extra
  * dependency); the scrim dismisses as "Not now" (= cancel, nothing sent).
  */
@@ -92,13 +97,23 @@ export function AiConsentSheet({
             <Text variant="body" color="inkMuted" style={{ lineHeight: 22 }}>
               {t('consent.body')}
             </Text>
+            <Text variant="body" color="ink" style={{ lineHeight: 22 }}>
+              {t('consent.rules')}
+            </Text>
           </Stack>
 
-          <Pressable onPress={() => router.push('/legal/ai-disclosure')} hitSlop={8}>
-            <Text variant="bodySemi" color={accent.solid}>
-              {t('consent.learnMore')}
-            </Text>
-          </Pressable>
+          <View style={{ gap: 12 }}>
+            <Pressable onPress={() => router.push('/legal/ai-disclosure')} hitSlop={8}>
+              <Text variant="bodySemi" color={accent.solid}>
+                {t('consent.learnMore')}
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/legal/content-policy')} hitSlop={8}>
+              <Text variant="bodySemi" color={accent.solid}>
+                {t('consent.policy')}
+              </Text>
+            </Pressable>
+          </View>
 
           <Stack gap="sm">
             <Button variant="accent" size="lg" full haptic="medium" onPress={onAgree}>

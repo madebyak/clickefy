@@ -19,6 +19,9 @@
  * `attachTokenGetter` still updates the live SDK.
  */
 
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
 import { createHttpClient, type SDKClient } from '@clickfy/sdk';
 
 import { config } from './config';
@@ -43,6 +46,8 @@ export function getSDK(): SDKClient {
     // templates, banners) comes back in the active language. Only 'ar'
     // changes the wire request; English is the canonical fallback.
     getLocale: () => (i18n.language?.startsWith('ar') ? 'ar' : 'en'),
+    // Tells the API which app is asking (it offers some models on the web only).
+    clientName: `${Platform.OS}/${Constants.expoConfig?.version ?? '0'}`,
   });
 
   return cached;

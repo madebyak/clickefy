@@ -4,8 +4,10 @@ import {
   JOB_ERROR_REASONS,
   explainProviderError,
   isJobErrorReason,
+  isSafetyReason,
   jobErrorMessage,
   jobErrorReasonFor,
+  legacyJobErrorReason,
 } from './job-errors';
 import { detectVideoTaskIntent } from './video-task-intent';
 
@@ -151,5 +153,61 @@ describe('detectVideoTaskIntent', () => {
     expect(detectVideoTaskIntent('امرأة تمشي على الشاطئ عند الغروب')).toBeNull();
     // غير means "change" but also "other"/"not" — deliberately ignored.
     expect(detectVideoTaskIntent('مشهد غير واقعي بألوان زاهية')).toBeNull();
+  });
+});
+
+/** Every refusal below is the provider's own text from the safety test of 2026-12-19. */
+describe('safety refusals', () => {
+  it('names a refused prompt (Seedance, Seedream, Gemini Omni, fal)', () => {
+    for (const raw of [
+      'Seedream request failed (InputTextSensitiveContentDetected): The request failed because the input text may contain sensitive information. Request id: 0217',
+      'Seedance API 400 Bad Request: {"error":{"code":"InputTextSensitiveContentDetected","message":"The request failed because the input text \'content[0]\' may contain sensitive information."}}',
+      'Gemini Omni 400: {"error":{"message":"Input blocked: The prompt could not be submitted. The prompt contains sensitive words that violate Google\'s [Generative AI Prohibited Use policy]"}}',
+      'fal 422 https://queue.fal.run/alibaba/happy-wan/requests/<id>: {"detail":[{"loc":["body","prompt"],"msg":"The content could not be processed because it contained material flagged by a content checker.","type":"content_policy_violation"}]}',
+    ]) {
+      expect(jobErrorReasonFor(raw)).toBe('input_prompt_flagged');
+    }
+  });
+
+  it('names a refused attachment when fal points at one', () => {
+    expect(
+      explainProviderError(
+        'fal 422 https://queue.fal.run/blackforestlabs/flux-3/requests/<id>: {"detail":[{"loc":["body","image_url"],"msg":"The content could not be processed because it contained material flagged by a content checker.","type":"content_policy_violation"}]}',
+      ),
+    ).toEqual({ reason: 'input_media_flagged', params: { kind: 'image' } });
+  });
+
+  it('falls back to the general safety message when the provider does not say which part', () => {
+    for (const raw of [
+      'fal 422 https://queue.fal.run/alibaba/wan-3.0/requests/<id>: {"detail":[{"loc":["body"],"msg":"The content could not be processed because it contained material flagged by a content checker.","type":"content_policy_violation"}]}',
+      'Kling task 963178291878971260 failed: Failure to pass the risk control system',
+      'OpenAI request failed (moderation_blocked): Your request was rejected by the safety system. at the input stage [other]',
+      'Gemini returned no images. The model may have filtered the output (PROHIBITED_CONTENT).',
+    ]) {
+      expect(jobErrorReasonFor(raw)).toBe('output_flagged');
+    }
+  });
+
+  it('does not mistake a file the provider could not fetch for a refusal', () => {
+    expect(
+      jobErrorReasonFor(
+        'fal 422 https://queue.fal.run/blackforestlabs/flux-3/requests/<id>: {"detail":[{"loc":["body","image_urls",0],"msg":"Failed to download the file. Please check if the URL is accessible and try again.","type":"file_download_error"}]}',
+      ),
+    ).toBe('system');
+  });
+
+  it('gives released apps a reason they have copy for', () => {
+    expect(legacyJobErrorReason('input_prompt_flagged')).toBe('output_flagged');
+    expect(legacyJobErrorReason('input_media_flagged')).toBe('input_media_flagged');
+    expect(legacyJobErrorReason(undefined)).toBeUndefined();
+  });
+
+  it('marks the three safety reasons, and no other', () => {
+    expect(JOB_ERROR_REASONS.filter(isSafetyReason)).toEqual([
+      'input_media_flagged',
+      'input_prompt_flagged',
+      'output_flagged',
+    ]);
+    expect(jobErrorMessage('input_prompt_flagged')).toContain('Content Policy');
   });
 });

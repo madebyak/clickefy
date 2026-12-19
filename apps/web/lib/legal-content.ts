@@ -264,7 +264,7 @@ const CONTENT_POLICY: LegalDoc = {
   slug: 'content-policy',
   title: 'Content Policy',
   summary: 'What you can and cannot create with Clickefy.',
-  effectiveDate: '2026-05-14',
+  effectiveDate: '2026-12-19',
   sections: [
     {
       heading: 'Hard limits — never allowed',
@@ -274,15 +274,16 @@ const CONTENT_POLICY: LegalDoc = {
         'Imagery designed to incite, plan, or glorify violence, terrorism, or self-harm.',
         'Content that targets a real person with threats, defamation, or sustained harassment.',
         'Content that violates someone\u2019s copyright, trademark, or right of publicity.',
+        'Nudity, pornography, or sexually explicit content of any kind, including edits that undress or sexualise a photo of any person.',
+        'Hate speech: slurs or imagery that dehumanise a protected group.',
+        'Graphic violence or gore.',
+        'Deceptive imagery of real public figures (e.g. fake political statements).',
       ],
     },
     {
-      heading: 'Restricted — flagged for review',
+      heading: 'Photos of people',
       paragraphs: [
-        'Hate speech: dehumanising slurs or imagery targeting a protected group.',
-        'Graphic violence or gore presented without artistic or editorial context.',
-        'Mature or adult content of consenting adults — we permit tasteful artistic nudity but not explicit pornography. The App\u2019s App Store / Play Store rating depends on this policy and we err on the side of suitable-for-12+.',
-        'Imagery of real public figures used in deceptive contexts (e.g. fake political statements).',
+        'You may upload a photo of a person only if you have the right to use it, for example your own photo or a model you have an agreement with. You may not use Clickefy to place a real person in a sexual, intimate, degrading or misleading scene.',
       ],
     },
     {
@@ -295,7 +296,7 @@ const CONTENT_POLICY: LegalDoc = {
     {
       heading: 'How we apply the policy to AI',
       paragraphs: [
-        'Templates are reviewed by our team before publication. User inputs are filtered by our AI providers\u2019 safety classifiers; outputs that pass those filters but still violate our policy can be reported by any user using the flag button on the result screen.',
+        'Templates are reviewed by our team before publication. Every prompt and uploaded file is checked by our AI providers\u2019 safety systems before generation, and every result is checked again before it is returned. A refused request generates nothing and its credits are returned. Outputs that pass those filters but still violate our policy can be reported by any user using the flag button on the result screen.',
       ],
     },
   ],

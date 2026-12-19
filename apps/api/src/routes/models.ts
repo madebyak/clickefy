@@ -33,6 +33,7 @@ import { byClerkUserId, withRateLimit } from '../middleware/with-rate-limit';
 import { findCapabilities } from '@clickfy/providers';
 
 import { buildCreateModelDTO, listCreateModelDefs } from '../lib/create-models';
+import { CLIENT_HEADER, modelAllowedForClient } from '../lib/client-surface';
 import { ensureDynamicModels } from '../lib/dynamic-models';
 
 export const modelsRoute = new Hono<AppEnv>();
@@ -52,7 +53,10 @@ modelsRoute.get(
     // in the default roster a picker reads.
     const kindParam = c.req.query('kind');
     const withComingSoon = c.req.query('comingSoon') === '1';
+    const isAdmin = Boolean(c.var.user?.adminRole);
     const defs = listCreateModelDefs().filter((d) => {
+      // Web-only models never reach a phone app's picker.
+      if (!modelAllowedForClient(c, d.modelKey, isAdmin)) return false;
       const kind = findCapabilities(d.modelKey)?.kind ?? 'image';
       if (kindParam === 'all') return true;
       if (kindParam) return kind === kindParam;
@@ -85,6 +89,8 @@ modelsRoute.get(
     });
 
     // Small edge cache — the roster + prices change rarely.
+    // The roster differs by app (web-only models), so a cached copy must too.
+    c.header('Vary', CLIENT_HEADER);
     c.header('Cache-Control', 'private, max-age=60');
     return c.json({ data: { models } });
   },

@@ -9,7 +9,7 @@
  * sees «الصورة 2».
  */
 
-import { isJobErrorReason, type JobErrorReason } from "@clickfy/types";
+import { isJobErrorReason, isSafetyReason, type JobErrorReason } from "@clickfy/types";
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -28,6 +28,8 @@ export interface JobErrorCopy {
   fixable: boolean;
   /** The provider's / worker's own sentence, for the details view. */
   technical?: string;
+  /** A safety refusal: offer the Content Policy beside it. */
+  policy?: boolean;
 }
 
 const SIDE = new Set(["width", "height"]);
@@ -90,7 +92,7 @@ export function describeJobError(t: Translate, input: JobErrorInput): JobErrorCo
     default:
       body = t(`jobError.${reason}.body`, { item, kind, max: max ?? 1080 });
   }
-  return { title, body, fixable, technical: input.message };
+  return { title, body, fixable, technical: input.message, policy: isSafetyReason(reason) };
 }
 
 /** Submit-time refusals (HTTP 422) that carry the same specifics as a failed job. */

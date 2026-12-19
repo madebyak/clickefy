@@ -74,6 +74,8 @@ interface JobErrorWire {
   message: string;
   /** Recognised, user-actionable cause (see `JobErrorReason`). */
   reason?: string;
+  /** The exact reason when it is newer than released apps; preferred over `reason`. */
+  preciseReason?: string;
   /** The specifics behind `reason` (attachment, side, value, limit). */
   params?: Record<string, string | number | undefined>;
   /** True once the job's credits were actually returned. */
@@ -198,7 +200,9 @@ function mapJobStatusToProgress(data: JobStatusWire): GenerationProgress {
     stageLabel: data.progress?.message ?? statusFallbackLabel(data.status),
     outputs: data.outputs,
     error: data.error?.message,
-    errorReason: data.error?.reason,
+    // `preciseReason` is set when the reason is newer than the oldest app
+    // still installed; `reason` is the one those apps understand.
+    errorReason: data.error?.preciseReason ?? data.error?.reason,
     errorParams: data.error?.params,
     refunded: data.error?.refunded,
   };
@@ -216,6 +220,12 @@ export interface HttpClientOptions {
    * client.
    */
   getLocale?: () => string;
+  /**
+   * Which app this is, sent as `X-Clickfy-Client` on every API request:
+   * `web`, `ios/1.0.2`, `android/1.0.2`. The API offers some models to
+   * the website only and reads it to decide.
+   */
+  clientName?: string;
 }
 
 // ─── Wire shapes ──────────────────────────────────────────────────
@@ -350,7 +360,19 @@ function mapTemplate(m: MobileTemplate & { isFavorited?: boolean }): CatalogTemp
 // ─── Client factory ───────────────────────────────────────────────
 
 export function createHttpClient(options: HttpClientOptions): SDKClient {
-  const { baseUrl, getToken, getLocale } = options;
+  const { baseUrl, getToken, getLocale, clientName } = options;
+  // Every call below goes through this `fetch`, so the app's name rides
+  // on all of them. Only to our API: a signed storage URL must not gain
+  // a header its signature does not cover.
+  const fetch: typeof globalThis.fetch = clientName
+    ? (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (!url.startsWith(baseUrl)) return globalThis.fetch(input, init);
+        const headers = new Headers(init?.headers);
+        headers.set('X-Clickfy-Client', clientName);
+        return globalThis.fetch(input, { ...init, headers });
+      }
+    : globalThis.fetch.bind(globalThis);
 
   /**
    * Append `?locale=<loc>` to a catalog path when the active locale is a

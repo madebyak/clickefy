@@ -77,6 +77,7 @@ import {
   isJobErrorReason,
   type JobErrorReason,
   jobErrorMessage,
+  legacyJobErrorReason,
   type Provider,
   type TemplateInputField,
   aspectRatioToNumber,
@@ -1308,11 +1309,23 @@ function providerJobError(err: unknown, stage: number, label?: ContentItemLabell
     message: explained ? jobErrorMessage(explained.reason, explained.params) : errorToMessage(err),
     stage,
     retryCount: 0,
-    ...(explained ? { reason: explained.reason, params: explained.params } : {}),
+    ...(explained ? reasonFields(explained.reason, explained.params) : {}),
     // The admin needs the provider's exact words even when the user gets
     // a friendlier sentence; the public API strips this field.
     ...(explained && raw ? { detail: raw.slice(0, 1000) } : {}),
   };
+}
+
+/**
+ * `reason` is what every installed app can translate; a reason newer than
+ * those apps travels beside it as `preciseReason` for current clients.
+ */
+function reasonFields(
+  reason: JobErrorReason,
+  params: JobError['params'],
+): Pick<JobError, 'reason' | 'preciseReason' | 'params'> {
+  const legacy = legacyJobErrorReason(reason) ?? reason;
+  return { reason: legacy, ...(legacy !== reason ? { preciseReason: reason } : {}), params };
 }
 
 /**

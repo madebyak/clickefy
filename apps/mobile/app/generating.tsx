@@ -144,17 +144,35 @@ export default function GeneratingScreen() {
           // by the orchestrator, so the user starts the retry with
           // their balance restored.
           <Stack gap="sm">
-            <Text variant="bodySemi" color="ink" align="center">
-              {(() => {
-                const copy = describeJobError(t, {
-                  errorReason: progress.errorReason,
-                  errorParams: progress.errorParams,
-                  errorMessage: progress.error,
-                  refunded: progress.refunded,
-                });
-                return copy.refundedLine ? `${copy.body}\n${copy.refundedLine}` : copy.body;
-              })()}
-            </Text>
+            {(() => {
+              const copy = describeJobError(t, {
+                errorReason: progress.errorReason,
+                errorParams: progress.errorParams,
+                errorMessage: progress.error,
+                refunded: progress.refunded,
+              });
+              return (
+                <>
+                  <Text variant="bodySemi" color="ink" align="center">
+                    {copy.title}
+                  </Text>
+                  <Text variant="body" color="inkMuted" align="center">
+                    {copy.refundedLine ? `${copy.body}\n${copy.refundedLine}` : copy.body}
+                  </Text>
+                  {copy.policy ? (
+                    <Button
+                      variant="ghost"
+                      full
+                      onPress={() =>
+                        router.push({ pathname: '/legal/[doc]', params: { doc: 'content-policy' } })
+                      }
+                    >
+                      {copy.policyLabel}
+                    </Button>
+                  ) : null}
+                </>
+              );
+            })()}
             {templateId ? (
               <Button
                 variant="primary"

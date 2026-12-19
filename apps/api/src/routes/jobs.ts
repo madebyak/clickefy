@@ -64,6 +64,7 @@ import { createJobSchema, createUserJobSchema, type JobInputValueParsed } from '
 import { validateCreateSubmission, validateJobSubmission } from '../lib/job-validation';
 import { createJobAtomically, createUserJobAtomically, isCreditRace } from '../lib/job-create';
 import { getCreateModelDef, isCreateEligible, isToolOnlyModel } from '../lib/create-models';
+import { modelAllowedForClient } from '../lib/client-surface';
 import { ensureDynamicModels } from '../lib/dynamic-models';
 import { writeAdPrompt, type AdImage } from '../lib/ad-writer';
 import { getPromptOverride } from '../lib/prompt-templates';
@@ -449,6 +450,13 @@ jobsRoute.post(
       body.tool || body.upscale || isToolOnlyModel(modelKey) ? 'tool' : 'create';
     const caps = findCapabilities(modelKey);
     const def = getCreateModelDef(modelKey);
+    // A web-only model is not on offer to a phone app, whatever it sends.
+    if (!modelAllowedForClient(c, modelKey, Boolean(c.var.user?.adminRole))) {
+      return c.json(
+        { error: { code: 'unknown_model', message: 'That model is not available.' } },
+        404,
+      );
+    }
     if (!caps || !def || !isCreateEligible(modelKey)) {
       return c.json(
         { error: { code: 'unknown_model', message: 'That model is not available.' } },

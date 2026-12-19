@@ -191,9 +191,6 @@ export default function ResultScreen() {
     if (status === 'failed') {
       return (
         <CenteredState insets={insets} colors={colors}>
-          <Text variant="title" color="ink" align="center" style={{ fontSize: 22 }}>
-            {tr('failedTitle')}
-          </Text>
           {(() => {
             const copy = describeJobError(tr, {
               errorReason: jobQuery.data?.errorReason,
@@ -202,9 +199,25 @@ export default function ResultScreen() {
               refunded: jobQuery.data?.refunded,
             });
             return (
-              <Text variant="body" color="inkMuted" align="center">
-                {copy.refundedLine ? `${copy.body}\n${copy.refundedLine}` : copy.body}
-              </Text>
+              <>
+                <Text variant="title" color="ink" align="center" style={{ fontSize: 22 }}>
+                  {copy.title}
+                </Text>
+                <Text variant="body" color="inkMuted" align="center">
+                  {copy.refundedLine ? `${copy.body}\n${copy.refundedLine}` : copy.body}
+                </Text>
+                {copy.policy ? (
+                  <Button
+                    variant="ghost"
+                    full
+                    onPress={() =>
+                      router.push({ pathname: '/legal/[doc]', params: { doc: 'content-policy' } })
+                    }
+                  >
+                    {copy.policyLabel}
+                  </Button>
+                ) : null}
+              </>
             );
           })()}
           {templateId ? (

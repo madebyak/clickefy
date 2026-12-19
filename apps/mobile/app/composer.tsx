@@ -1158,9 +1158,18 @@ export default function ComposerScreen() {
             Alert.alert(
               copy.title,
               copy.refundedLine ? `${copy.body}\n\n${copy.refundedLine}` : copy.body,
+              // Android shows three buttons at most. A safety refusal gives
+              // the Content Policy the first slot; the tile's own dismiss
+              // control still removes it.
               [
-                { text: t('composer.dismiss'), style: 'destructive', onPress: () => untrackJobs([art.jobId]) },
-                { text: t('composer.close'), style: 'cancel' },
+                copy.policy
+                  ? {
+                      text: copy.policyLabel,
+                      onPress: () =>
+                        router.push({ pathname: '/legal/[doc]', params: { doc: 'content-policy' } }),
+                    }
+                  : { text: t('composer.dismiss'), style: 'destructive' as const, onPress: () => untrackJobs([art.jobId]) },
+                { text: t('composer.close'), style: 'cancel' as const },
                 { text: t('jobError.editRetry'), onPress: () => void editAndRetry(art) },
               ],
             );

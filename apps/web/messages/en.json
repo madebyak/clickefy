@@ -551,7 +551,11 @@
       },
       "input_media_flagged": {
         "title": "File not accepted",
-        "body": "{item} was flagged by the model’s content filter. Try a different file."
+        "body": "{item} may break our Content Policy, so nothing was generated. Use a different file."
+      },
+      "input_prompt_flagged": {
+        "title": "Prompt blocked",
+        "body": "This prompt may break our Content Policy, so nothing was generated. Change the wording and try again."
       },
       "input_prompt_too_long": {
         "title": "Prompt too long",
@@ -569,11 +573,11 @@
       },
       "output_flagged": {
         "title": "Blocked by safety filter",
-        "body": "The result was blocked by the model’s safety filter. Adjust the prompt or the references and try again."
+        "body": "This request was blocked by the safety filter, so nothing was generated. Change the prompt or the attached files and try again."
       },
       "output_empty": {
         "title": "No result",
-        "body": "The model returned nothing this time. Try again or reword the prompt."
+        "body": "The model returned nothing. This can happen when a request is refused by the safety filter. Reword the prompt or change the attached files and try again."
       },
       "provider_busy": {
         "title": "Model busy",
@@ -586,7 +590,8 @@
       "system": {
         "title": "Something went wrong",
         "body": "This one is on us. Try again — if it keeps happening, contact support."
-      }
+      },
+      "policyLink": "Content Policy"
     },
     "dismiss": "Dismiss",
     "projectActions": "Project options",

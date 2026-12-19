@@ -522,6 +522,12 @@ export interface JobError {
    */
   reason?: string;
   /**
+   * The exact reason, when it is newer than the apps already installed.
+   * `reason` then holds the closest one every released app has copy for
+   * (see `legacyJobErrorReason`), and current clients read this instead.
+   */
+  preciseReason?: string;
+  /**
    * The specifics behind `reason` (which attachment, which side, the
    * measurement and the limit) so the apps can build "Image 2 width of
    * 146 pixels is too low. Minimum width is 300 pixels." in any language.

@@ -34,6 +34,8 @@ export function getSDK(): SDKClient {
       baseUrl: config.apiUrl,
       getToken: async () => (tokenGetter ? tokenGetter() : null),
       getLocale: () => (localeGetter ? localeGetter() : "en"),
+      // Some models are offered on the website only; the API reads this.
+      clientName: "web",
     });
   }
   return client;

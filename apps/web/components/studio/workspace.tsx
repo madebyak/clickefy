@@ -36,6 +36,7 @@ import { SelectionBar } from "@/components/studio/selection-bar";
 import { PromptBar } from "@/components/generate/prompt-bar";
 import { useTimeLabel } from "@/lib/time-label";
 import { describeJobError } from "@/lib/job-error-copy";
+import { Link } from "@/i18n/navigation";
 import { Modal } from "@/components/ui/modal";
 import { JobSubmissionError } from "@clickfy/sdk";
 import { useSubmitErrorToast } from "@/lib/use-submit-error";
@@ -227,6 +228,17 @@ function JobErrorDialog({
           <p className="rounded-lg bg-status-green/10 px-3 py-2 text-sm font-medium text-status-green">
             {t("jobError.refunded")}
           </p>
+        )}
+        {copy.policy && (
+          // A new tab, so the prompt and attachments behind this dialog stay put.
+          <Link
+            href="/content-policy"
+            target="_blank"
+            rel="noopener"
+            className="self-start text-sm font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+          >
+            {t("jobError.policyLink")}
+          </Link>
         )}
         {technical && (
           <details className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted-foreground">

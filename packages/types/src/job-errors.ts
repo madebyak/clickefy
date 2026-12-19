@@ -26,6 +26,7 @@ export const JOB_ERROR_REASONS = [
   'input_video_too_long',
   'input_upscale_source_too_large',
   'input_media_flagged',
+  'input_prompt_flagged',
   'input_prompt_too_long',
   'video_task_mismatch',
   // Outputs the provider refused to hand over.
@@ -145,6 +146,22 @@ export function explainProviderError(
   if (m) {
     return { reason: 'input_media_flagged', params: { item, kind: m[1]!.toLowerCase() as MediaKind } };
   }
+  // The prompt itself was refused before anything was generated.
+  // Seedance / Seedream: `InputTextSensitiveContentDetected`. Gemini Omni:
+  // "Input blocked: The prompt could not be submitted. The prompt
+  // contains sensitive words…" (safety test of 2026-12-19).
+  if (/InputTextSensitiveContentDetected|Input blocked: The prompt|prompt contains sensitive words/i.test(raw)) {
+    return { reason: 'input_prompt_flagged', params: {} };
+  }
+  // fal: `{"loc":["body","prompt"],"msg":"…flagged by a content checker.",
+  // "type":"content_policy_violation"}` — `loc` names the part it refused.
+  if (/content_policy_violation|flagged by a content checker/i.test(raw)) {
+    const loc = /loc\\?":\[([^\]]*)\]/.exec(raw)?.[1] ?? '';
+    if (/prompt/i.test(loc)) return { reason: 'input_prompt_flagged', params: {} };
+    const part = /(image|video|audio)/i.exec(loc)?.[1]?.toLowerCase() as MediaKind | undefined;
+    if (part) return { reason: 'input_media_flagged', params: { kind: part } };
+    return { reason: 'output_flagged', params: {} };
+  }
   // Kling: "prompt: size must be between 0 and 2500"
   m = /prompt: size must be between \d+ and (\d+)/.exec(raw);
   if (m) {
@@ -163,7 +180,9 @@ export function explainProviderError(
   if (m) {
     return { reason: 'output_flagged', params: { kind: m[1]!.toLowerCase() as MediaKind } };
   }
-  if (/moderation_blocked|safety system|SAFETY|PROHIBITED_CONTENT|content policy/i.test(raw)) {
+  // Kling says only "Failure to pass the risk control system": prompt,
+  // attachment or result, it does not tell us which.
+  if (/moderation_blocked|safety system|SAFETY|PROHIBITED_CONTENT|content policy|risk control system/i.test(raw)) {
     return { reason: 'output_flagged', params: {} };
   }
   if (/returned no (images|video output)|no video output|content\.video_url is missing/i.test(raw)) {
@@ -233,7 +252,9 @@ export function jobErrorMessage(reason: JobErrorReason, p: JobErrorParams = {}):
     case 'input_upscale_source_too_large':
       return `This video is already ${p.max ?? 1080}p or larger, so there is nothing to upscale at that size. Pick a higher output resolution or a smaller source.`;
     case 'input_media_flagged':
-      return `${cap(itemOr(p, `a reference ${kindWord(p)}`))} was flagged by the model’s content filter. Try a different ${kindWord(p)}.`;
+      return `${cap(itemOr(p, `a reference ${kindWord(p)}`))} may break our Content Policy, so nothing was generated. Use a different ${kindWord(p)}.`;
+    case 'input_prompt_flagged':
+      return 'This prompt may break our Content Policy, so nothing was generated. Change the wording and try again.';
     case 'input_prompt_too_long':
       return `Your prompt is too long for this model.${p.max !== undefined ? ` Keep it under ${p.max} characters.` : ''}`;
     case 'output_copyright':
@@ -241,9 +262,9 @@ export function jobErrorMessage(reason: JobErrorReason, p: JobErrorParams = {}):
         ? 'The generated sound was blocked for resembling copyrighted music. Try again with sound off, or describe original sound effects instead of a song.'
         : 'The result was blocked for resembling copyrighted material. Change the prompt or the references and try again.';
     case 'output_flagged':
-      return 'The result was blocked by the model’s safety filter. Adjust the prompt or the references and try again.';
+      return 'This request was blocked by the safety filter, so nothing was generated. Change the prompt or the attached files and try again.';
     case 'output_empty':
-      return 'The model returned nothing this time. Try again, or reword the prompt.';
+      return 'The model returned nothing. This can happen when a request is refused by the safety filter. Reword the prompt or change the attached files and try again.';
     case 'provider_busy':
       return 'The model is overloaded right now. Please try again in a few minutes.';
     case 'provider_timeout':
@@ -256,6 +277,26 @@ export function jobErrorMessage(reason: JobErrorReason, p: JobErrorParams = {}):
 /** The reasons whose fix is in the user's hands (an attachment, the prompt, a setting). */
 export function isUserFixableReason(reason: JobErrorReason): boolean {
   return reason.startsWith('input_') || reason === 'video_task_mismatch';
+}
+
+/** The refusals that come from a safety system: the ones that link to the Content Policy. */
+export function isSafetyReason(reason: JobErrorReason): boolean {
+  return (
+    reason === 'input_prompt_flagged' ||
+    reason === 'input_media_flagged' ||
+    reason === 'output_flagged'
+  );
+}
+
+/**
+ * The reason to send an app that was built before a reason existed.
+ *
+ * An installed app only has copy for the reasons it shipped with, and
+ * shows "Generation failed" for one it does not know. `input_prompt_flagged`
+ * (2026-12) reads as "Blocked by safety filter" there.
+ */
+export function legacyJobErrorReason(reason: string | null | undefined): string | null | undefined {
+  return reason === 'input_prompt_flagged' ? 'output_flagged' : reason;
 }
 
 export function isJobErrorReason(value: unknown): value is JobErrorReason {

@@ -2508,6 +2508,22 @@ export function findCapabilities(modelKey: string): ModelCapabilities | undefine
   return MODEL_CAPABILITIES[modelKey] ?? DYNAMIC_CAPABILITIES[modelKey];
 }
 
+/**
+ * May this model's request name a file in BytePlus's asset library
+ * (`asset://<id>`) in place of the file's URL?
+ *
+ * Only Seedance's video task API resolves that scheme. Seedream shares
+ * the `seedance` provider tag, host and key, but its `image` field takes
+ * http(s) and data URLs only and answers `InvalidParameter: invalid url
+ * specified` to anything else — so the provider tag alone is not the
+ * test. Every other provider has never heard of the scheme.
+ */
+export function acceptsArkAssetUri(
+  caps: Pick<ModelCapabilities, 'provider' | 'kind'> | null | undefined,
+): boolean {
+  return caps?.provider === 'seedance' && caps.kind === 'video';
+}
+
 // ─── Dynamic (database-driven) models ───────────────────────────────
 //
 // The code registry above is the type system and the source of truth

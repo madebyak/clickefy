@@ -14,6 +14,7 @@
 
 export {
   MODEL_CAPABILITIES,
+  acceptsArkAssetUri,
   aspectRatiosFor,
   findCapabilities,
   getCapabilities,

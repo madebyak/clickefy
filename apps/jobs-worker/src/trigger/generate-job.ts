@@ -50,6 +50,7 @@ import {
   CREATE_END_FRAME_KEY,
   CREATE_PROMPT_KEY,
   CREATE_START_FRAME_KEY,
+  acceptsArkAssetUri,
   cancelFal,
   executeStage,
   failedStageCost,
@@ -407,10 +408,22 @@ export const generateJob = task({
     // registration in BytePlus's asset library (verified in the composer
     // already, or right now), and the slots are given back when the job
     // ends, whichever way it ends — the free tier holds fifty in total.
+    //
+    // Only Seedance VIDEO resolves `asset://`. Seedream carries the same
+    // `seedance` provider tag and answers `invalid url specified` to it
+    // (31 failed jobs, 2026-10-19 → 12-01, while the test here was the
+    // provider alone), so the question is put to the model, not the
+    // vendor — and the swapped values live in their own map, handed only
+    // to the stages that can read them. A later stage on another model
+    // keeps the plain URLs.
     let heldTrustedAssets: string[] = [];
-    if (stages[0]?.provider === 'seedance') {
+    let trustedInputs: Record<string, RuntimeInputValue> | null = null;
+    if (acceptsArkAssetUri(stages[0] ? findCapabilities(stages[0].model) : undefined)) {
+      // Assigned before the call: a swap made before a late failure is
+      // still a valid one.
+      trustedInputs = { ...inputs };
       try {
-        heldTrustedAssets = await applyTrustedAssets({ userId: jobRow.userId, inputs });
+        heldTrustedAssets = await applyTrustedAssets({ userId: jobRow.userId, inputs: trustedInputs });
         if (heldTrustedAssets.length > 0) {
           logger.info('generate-job:trusted-assets', { jobId, held: heldTrustedAssets.length });
         }
@@ -532,7 +545,7 @@ export const generateJob = task({
         const ctx: CompileContext = {
           stage,
           templateInputs: stageTemplateInputs,
-          inputValues: inputs,
+          inputValues: trustedInputs && acceptsArkAssetUri(capabilities) ? trustedInputs : inputs,
           previousOutputs,
           capabilities,
         };

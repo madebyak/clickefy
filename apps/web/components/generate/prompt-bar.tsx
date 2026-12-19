@@ -1491,7 +1491,10 @@ export function PromptBar({
       ceiling: attachCeiling,
       maxVideos: isFrames ? 0 : effMaxVideos,
       maxAudio: isFrames || isTask ? 0 : maxAudioRefs,
-      verifyPeople: model?.provider === "seedance",
+      // Seedance VIDEO only. Seedream shares the provider tag but takes
+      // people as plain URLs; checking there spends a BytePlus slot and
+      // holds Generate for an answer no image job uses.
+      verifyPeople: model?.provider === "seedance" && model.kind === "video",
       // Seedance parked in its default Frames mode still ACCEPTS videos
       // — just not in this mode. Flip to References and let the attach
       // proceed instead of refusing on a technicality; refuse only when
@@ -1510,7 +1513,7 @@ export function PromptBar({
           : undefined,
     });
     return () => setAttachmentPolicy(null);
-  }, [setAttachmentPolicy, modelName, hasModel, attachCeiling, isFrames, isTask, effMaxVideos, maxVideoRefs, maxAudioRefs, modeIsChoosable, attachments, t, model?.provider]);
+  }, [setAttachmentPolicy, modelName, hasModel, attachCeiling, isFrames, isTask, effMaxVideos, maxVideoRefs, maxAudioRefs, modeIsChoosable, attachments, t, model?.provider, model?.kind]);
   const canAttach = !!model && !!studio && attachments.length < attachCeiling;
   // What the current model + mode will take, for the button label, the
   // drop hint and the refusal copy — "Upload image" on a model that also

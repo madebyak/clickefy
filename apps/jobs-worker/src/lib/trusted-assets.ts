@@ -374,6 +374,10 @@ export async function markVerificationFailed(id: string, message: string, cause:
  *
  * Never fails the job: an attachment that cannot be verified keeps its
  * URL, and Seedance's own moderation decides, exactly as before.
+ *
+ * `inputs` is rewritten in place, so the caller passes a copy meant only
+ * for the stages that accept the scheme (`acceptsArkAssetUri`): Seedance
+ * video. Seedream and every other provider reject `asset://` outright.
  */
 export async function applyTrustedAssets(args: {
   userId: string;
